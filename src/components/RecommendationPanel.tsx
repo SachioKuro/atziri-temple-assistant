@@ -63,8 +63,13 @@ export function RecommendationPanel({ temple, derived, recommendation: rec, rout
           <div className="empty-title">{temple.cards.length > 0 ? 'Pick a card — ★ goes first' : 'Add the cards the console offered'}</div>
           {route && (
             <div className="stat-row" title={advice.join('\n')}>
+              {route.toArchitect !== undefined && (
+                <span className="stat">
+                  <b>{route.toArchitect}</b> to the Architect
+                </span>
+              )}
               <span className="stat">
-                <b>{route.placements}</b> to place
+                <b>{route.placements}</b> {route.toArchitect !== undefined ? 'in all' : 'to place'}
               </span>
               {phase && <span className="muted small">{phase}</span>}
             </div>

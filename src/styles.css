@@ -189,6 +189,10 @@ code {
   color: #9fdcb8;
   border-color: rgba(76, 174, 122, 0.45);
 }
+.chip.warn {
+  color: var(--warn);
+  border-color: rgba(224, 160, 64, 0.45);
+}
 .chip.button {
   cursor: pointer;
 }

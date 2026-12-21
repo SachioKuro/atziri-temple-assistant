@@ -44,11 +44,22 @@ describe('Boss Rush routes (exact Steiner tree)', () => {
   })
 
   it('rooms are traversable only along real links (CONN-4)', () => {
-    // Garrison–Smithy do not link, so the road cannot step from E2 to E3 directly.
-    expect(plan(build({ E1: 'path:NS', E2: 'garrison', E3: 'smithy' }))!.placements).toBe(8)
-    // Garrison–Armoury link, so the road may pass through both rooms.
-    const linked = plan(build({ E1: 'path:NS', E2: 'garrison', E3: 'armoury' }))!
-    expect(linked.placements).toBe(6)
+    // Garrison–Armoury link, so the road passes through both rooms to the Path beyond.
+    const linked = plan(build({ E1: 'path:NS', E2: 'garrison', E3: 'armoury', E4: 'path:NS' }))!
+    expect(linked.placements).toBe(5)
     expect(linked.roomsOnRoute).toBe(2)
+    // Garrison–Smithy do not link: the road reaches the Smithy from the side (D1–D3) instead.
+    expect(plan(build({ E1: 'path:NS', E2: 'garrison', E3: 'smithy', E4: 'path:NS' }))!.placements).toBe(8)
+  })
+
+  it('the road never grows out of a room: a new Path must face a Path (PLACE-2)', () => {
+    // Through the Garrison it would be E3–E9 (7), but nothing could be placed at E3: it only faces a room.
+    const p = plan(build({ E1: 'path:NS', E2: 'garrison' }))!
+    expect(p.placements).toBe(10)
+    expect(p.nodes).not.toContain(idx('E2'))
+    // A room can still be where the road ends (the Architect, reached by a Path next to him).
+    const arch = plan(build({ E1: 'path:NS', E2: 'garrison', G7: 'architect_chamber' }), [idx('G7')])!
+    expect(arch.nodes).toContain(idx('G7'))
+    expect(arch.nodes).not.toContain(idx('E2'))
   })
 })

@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { recommendCard, recommendHand } from '../src/optimizer/recommend'
 import { checkPlacement, placementContext } from '../src/placement/legality'
 import { parseCard } from '../src/domain/cards'
-import { createEmptyTemple } from '../src/domain/state'
+import { createEmptyTemple, withCell } from '../src/domain/state'
 import type { TempleState } from '../src/domain/types'
-import { at, build } from './helpers'
+import { bossContext } from '../src/optimizer/bossRush'
+import { at, build, idx } from './helpers'
 
 const column = (from: number, to: number, value = 'path:NS') =>
   Object.fromEntries(Array.from({ length: to - from + 1 }, (_, i) => [`E${from + i}`, value]))
@@ -43,11 +44,42 @@ describe('Boss Rush (test 15: progression first)', () => {
     if (onRoad) expect(onRoad.risks.join(' ')).toContain('main road')
   })
 
+  it('Reach the Architect: a Path toward him beats one that only builds toward Atziri (PROG-1/5)', () => {
+    // Road E1–E5; the Architect at A5 needs D5, C5, B5; Atziri needs E6–E9. Column E alone would win on centrality.
+    const r = recommendCard(build({ ...column(1, 5), A5: 'architect_chamber' }), 'path:NESW')!
+    expect(cellOf(r)).toEqual(at('D5'))
+    expect(r.best!.summary).toBe('Architect 3 → 2')
+    expect(r.route).toMatchObject({ placements: 7, toArchitect: 3 })
+    const e6 = r.alternatives.find((a) => a.x === at('E6').x && a.y === at('E6').y)!
+    expect(e6.reasons.join(' ')).toContain('toward Atziri only')
+  })
+
+  it('only modifiers that strengthen monsters are flagged — item rarity from monsters is not', () => {
+    const s = build(column(1, 5))
+    expect(recommendCard(s, 'alchemy_lab')!.best!.risks.join(' ')).not.toContain('tougher')
+    expect(recommendCard(s, 'synthflesh_lab')!.best!.risks.join(' ')).not.toContain('tougher')
+    expect(recommendCard(s, 'garrison')!.best!.risks.join(' ')).toContain('tougher')
+    expect(recommendCard(s, 'armoury')!.best!.risks.join(' ')).toContain('tougher')
+  })
+
   it('Royal Access Chamber goes to the offered tile that is cheapest to link', () => {
     const s = { ...build({ ...column(1, 9), A5: 'slot', B8: 'slot' }), progression: { royalAccessUnlocked: true, royalAccessPlaced: false, royalAccessCompleted: false, atziriUnlocked: false } }
     const r = recommendCard(s, 'royal_access_chamber')!
     expect(cellOf(r)).toEqual(at('B8'))
     expect(r.best!.risks.join(' ')).toContain('PROG-4')
+  })
+
+  it('phases follow the game: Architect → place the RAC → link RAC + Atziri → Atziri (PROG-1..4)', () => {
+    const arch = build({ ...column(1, 5), G7: 'architect_chamber', B8: 'slot' })
+    expect(bossContext(arch).phase).toBe('get_key')
+    const unlocked = { ...arch, progression: { ...arch.progression, royalAccessUnlocked: true } }
+    expect(bossContext(unlocked).phase).toBe('place_rac')
+    const placed = build({ B8: 'royal_access_chamber' }, unlocked)
+    const linking = bossContext(placed)
+    expect(linking.phase).toBe('connect_rac')
+    expect(linking.terminals).toContain(idx('B8'))
+    // Completed on its tile (Cell panel) is enough — the progression box need not be ticked too.
+    expect(bossContext(withCell(placed, { ...placed.grid[idx('B8')]!, completed: true })).phase).toBe('reach_atziri')
   })
 
   it('phase advice: missing Architect and low temple level are reported', () => {

@@ -1,7 +1,8 @@
 import type { TempleState } from '../domain/types'
 import { parseCard } from '../domain/cards'
+import { DIRS, FOYER_ADJACENT, cellIndex, cellLabel, inGrid, step as stepFrom } from '../domain/coords'
 import { applyPlacement } from '../placement/apply'
-import { deriveTemple } from '../engine/derive'
+import { type DerivedTemple, deriveTemple } from '../engine/derive'
 import { bossContext } from './bossRush'
 import { templeValue } from './farming'
 import { recommendCard } from './recommend'
@@ -22,16 +23,28 @@ export interface HandPlan {
   keys: number[]
   /** Human summary of the end state, e.g. "Road 9 → 3" or "+14.5 pts". */
   result: string
+  /**
+   * Set when no card advances the goal: why, in order. `steps` then holds at most one placement —
+   * the one that does the least harm, because the game runs the temple only with a card placed (CARD-7).
+   */
+  stall?: { reasons: string[] }
 }
 
 const PHASE_RANK = { no_architect: 0, get_key: 1, place_rac: 2, connect_rac: 3, reach_atziri: 4 } as const
 
-/** Whole-temple comparison of where a plan ends: Boss Rush = phase, then fewer placements left; Farming = temple value. */
+/**
+ * Whole-temple comparison of where a plan ends: Boss Rush = phase, then fewer placements left (to the
+ * Architect first while he is the target); Farming = temple value.
+ */
 function outcome(state: TempleState): { keys: number[]; text: (start: number[]) => string } {
   const derived = deriveTemple(state)
   if (state.objective === 'boss_rush') {
     const ctx = bossContext(state, derived)
     const left = ctx.plan ? ctx.plan.placements : 99
+    if (ctx.keyTerminals) {
+      const toKey = ctx.keyPlan ? ctx.keyPlan.placements : 99
+      return { keys: [PHASE_RANK[ctx.phase], -toKey, -left], text: (start) => `Architect ${-start[1]!} → ${toKey} · Road ${-start[2]!} → ${left}` }
+    }
     return { keys: [PHASE_RANK[ctx.phase], -left], text: (start) => `Road ${-start[1]!} → ${left}` }
   }
   const value = templeValue(state, derived, state.farmingTarget, 'strict').total
@@ -70,18 +83,87 @@ function greedy(state: TempleState, first?: PlanStep): { steps: PlanStep[]; end:
 }
 
 /**
+ * Where the planned road meets what is built: empty road cells next to a Path linked to the Foyer
+ * (or the cell in front of the Foyer), with the neighbours a new Path there must face (PLACE-2).
+ */
+function roadEnds(state: TempleState, derived: DerivedTemple, cells: readonly number[]): Array<{ at: string; toward: string[] }> {
+  const out: Array<{ at: string; toward: string[] }> = []
+  for (const i of [...cells].sort((a, b) => a - b)) {
+    const c = state.grid[i]!
+    const toward: string[] = []
+    if (c.x === FOYER_ADJACENT.x && c.y === FOYER_ADJACENT.y) toward.push('the Foyer')
+    for (const d of DIRS) {
+      const nb = stepFrom(c, d)
+      if (!inGrid(nb.x, nb.y)) continue
+      const j = cellIndex(nb.x, nb.y)
+      if (state.grid[j]!.kind === 'path' && derived.reachStrict.has(j)) toward.push(cellLabel(nb.x, nb.y))
+    }
+    if (toward.length > 0) out.push({ at: cellLabel(c.x, c.y), toward })
+  }
+  return out
+}
+
+/** Why no card of the hand moves a Boss Rush forward. */
+function bossStallReasons(state: TempleState, derived: DerivedTemple): string[] {
+  const ctx = bossContext(state, derived)
+  // While the Architect is unreached, his way is the one that matters (PROG-1/5).
+  const plan = ctx.keyPlan && ctx.keyPlan.placements > 0 ? ctx.keyPlan : ctx.plan
+  const cards = state.cards.map(parseCard)
+  const reasons: string[] = []
+  if (!plan) reasons.push(`No road can link ${ctx.targetNames.join(' + ')} to the Foyer — check the grid (Temple check).`)
+  else if (plan.placements === 0) reasons.push('The road is complete — Paths add nothing now.')
+  else if (cards.some((c) => c?.type === 'path')) {
+    // A new Path must face a Path or the Foyer (PLACE-2).
+    const ends = roadEnds(state, derived, plan.emptyCells).slice(0, 3)
+    if (ends.length === 1) reasons.push(`The road goes on at ${ends[0]!.at}: a Path there needs an exit toward ${ends[0]!.toward.join(' or ')} — none of your Paths has one.`)
+    else if (ends.length > 1) reasons.push(`The road goes on at ${ends.map((e) => `${e.at} (exit toward ${e.toward.join(' or ')})`).join(' or ')} — none of your Paths fits.`)
+    else reasons.push('None of your Paths fits a cell next to the built road.')
+  }
+  if (cards.some((c) => c?.type === 'room')) reasons.push("Rooms don't shorten a Boss Rush.")
+  return reasons
+}
+
+/**
+ * The one placement that does the least harm when nothing helps: a card whose best cell carries no
+ * risk, the most valuable room first (Boss Rush spends spare placements on side rooms — strategy
+ * priority 4), then hand order.
+ */
+function leastHarm(state: TempleState, derived: DerivedTemple): PlanStep | null {
+  const base = templeValue(state, derived, state.farmingTarget, 'strict').total
+  let pick: { step: PlanStep; value: number } | null = null
+  for (const code of new Set(state.cards)) {
+    const best = recommendCard(state, code)?.best
+    if (!best || best.risks.length > 0) continue
+    const after = place(state, code, best.x, best.y)
+    const value = templeValue(after, deriveTemple(after), state.farmingTarget, 'strict').total - base
+    if (!pick || value > pick.value + 1e-9) pick = { step: { code, x: best.x, y: best.y, summary: best.summary }, value }
+  }
+  return pick?.step ?? null
+}
+
+function stalled(state: TempleState): HandPlan {
+  const derived = deriveTemple(state)
+  const reasons = state.objective === 'boss_rush' ? bossStallReasons(state, derived) : ['No card raises the temple value from any legal cell right now.']
+  const step = leastHarm(state, derived)
+  const end = step ? place(state, step.code, step.x, step.y) : state
+  return { steps: step ? [step] : [], kept: end.cards, keys: outcome(end).keys, result: 'No progress', stall: { reasons } }
+}
+
+/**
  * Places the whole hand: every card's best first move is tried, the rest follows the ★ order
  * (the same choice as step-by-step play), and plans are compared on the temple they leave
  * behind — so a Path that opens a better spot for a room can go first. A heuristic over move
- * orders, not an exhaustive search of every cell combination.
+ * orders, not an exhaustive search of every cell combination. When no card helps, the plan says
+ * why and offers the least harmful single placement instead. Null only for an empty hand.
  */
 export function planHand(state: TempleState): HandPlan | null {
+  if (state.cards.length === 0) return null
   const firsts: PlanStep[] = []
   for (const code of new Set(state.cards)) {
     const best = recommendCard(state, code)?.best
     if (best?.beneficial) firsts.push({ code, x: best.x, y: best.y, summary: best.summary })
   }
-  if (firsts.length === 0) return null
+  if (firsts.length === 0) return stalled(state)
   const start = outcome(state)
   let chosen: { steps: PlanStep[]; end: TempleState; keys: number[]; text: string } | null = null
   for (const first of firsts) {

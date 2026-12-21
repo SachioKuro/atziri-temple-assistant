@@ -45,6 +45,8 @@ export interface RoutePreview {
   placements: number
   emptyCells: number[]
   targets: string[]
+  /** Reach the Architect phase: placements still needed to reach him alone (he comes first). */
+  toArchitect?: number
 }
 
 export interface Recommendation {

@@ -60,14 +60,14 @@ export default function App() {
       const plan = planHand(temple)
       setPlanBusy(false)
       if (plan) setHandPlan({ temple, plan })
-      else dispatch({ type: 'ui/message', message: { kind: 'warn', text: 'No card helps the goal right now — nothing to place.' } })
+      else dispatch({ type: 'ui/message', message: { kind: 'warn', text: 'No cards in hand to plan.' } })
     }, 30)
   }, [temple])
   const readCardsFromScreenshot = useCallback(() => setShotImport({ blob: null, mode: 'cards' }), [])
   const readMedallionsFromScreenshot = useCallback(() => setShotImport({ blob: null, mode: 'medallions' }), [])
   const placePlan = useCallback(() => {
     if (!activePlan) return
-    dispatch({ type: 'card/placeMany', steps: activePlan.steps.map(({ code, x, y }) => ({ code, x, y })) })
+    if (activePlan.steps.length > 0) dispatch({ type: 'card/placeMany', steps: activePlan.steps.map(({ code, x, y }) => ({ code, x, y })) })
     setHandPlan(null)
   }, [activePlan])
 
@@ -250,6 +250,11 @@ export default function App() {
                     ? 'Pick a Room Card · click a tile to take it off'
                     : 'Pick a Room Card'}
             </span>
+            {route?.toArchitect !== undefined && planning && (
+              <span className="chip" title="Placements still needed to reach the Architect — he comes first: defeating him gives the Royal Access Chamber card (PROG-1)">
+                Architect <b>{route.toArchitect}</b>
+              </span>
+            )}
             {route && planning && (
               <span className="chip" title={boss?.advice.join('\n')}>
                 Road <b>{route.placements}</b> left

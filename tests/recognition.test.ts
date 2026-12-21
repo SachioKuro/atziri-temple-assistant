@@ -146,6 +146,17 @@ describe('recognition (synthetic console)', () => {
     expect(at2('G4')).toMatchObject({ kind: 'room', roomId: 'dot_vault' })
   })
 
+  it('the light outline on the tile under the mouse is not a Path: the tile stays empty, flagged for checking', () => {
+    const shot = blank(W, H, 18)
+    paintCell(shot, g, 'I3', (u, v) => (Math.max(Math.abs(u), Math.abs(v)) > 0.43 ? 95 : null))
+    paintPath(shot, g, 'E1', 'NS')
+    const cells = recognizeConsole(shot, templates, NO_ADJUST, null).cells
+    const c = cells.find((x) => x.x === at('I3').x && x.y === at('I3').y)!
+    expect(c.kind).toBe('empty')
+    expect(c.confidence).toBeLessThan(0.5)
+    expect(cells.find((x) => x.x === at('E1').x && x.y === at('E1').y)).toMatchObject({ kind: 'path', exits: ['N', 'S'] })
+  })
+
   it('a framed tile with an unknown icon is still a room, flagged for checking', () => {
     const odd = blank(W, H, 18)
     paintRoom(odd, g, 'C5', icon((dx, dy) => (Math.abs(dx) < 6 || Math.abs(dy) < 6 ? 210 : 50)))

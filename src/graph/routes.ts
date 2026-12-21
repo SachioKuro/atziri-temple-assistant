@@ -1,5 +1,5 @@
 import type { Cell, TempleState } from '../domain/types'
-import { ATZIRI_ADJACENT, CELL_COUNT, FOYER_ADJACENT, GRID_SIZE, cellIndex } from '../domain/coords'
+import { ATZIRI_ADJACENT, CELL_COUNT, FOYER_ADJACENT, cellIndex, gridNeighbours } from '../domain/coords'
 import { getRoom } from '../domain/catalog'
 import { ATZIRI_NODE, FOYER_NODE, type Graph, linkState } from './connections'
 
@@ -14,6 +14,10 @@ import { ATZIRI_NODE, FOYER_NODE, type Graph, linkState } from './connections'
  * plus 1e-6·|x−4| so that, among equal routes, the central corridor wins (STRAT-BR-1).
  * The fractional parts can never add up to a whole placement, so the tree always minimises
  * placements first. Moves between two built cells must be real links (CONN-*).
+ *
+ * The road grows outward from the Foyer, and a new Path must face a Path or the Foyer (PLACE-2):
+ * it can lead into a room (CONN-2) but never grow out of one. So the tree is an arborescence
+ * rooted at the Foyer, and a room is never the parent of an empty cell.
  */
 
 export const ROUTE_NODES = CELL_COUNT + 2
@@ -21,7 +25,8 @@ const INF = 1e9
 
 export interface RouteGraph {
   weight: Float64Array
-  adj: number[][]
+  /** parents[u]: the nodes the road may come from when it reaches u. */
+  parents: number[][]
 }
 
 function cellWeight(c: Cell): number {
@@ -34,36 +39,33 @@ function cellWeight(c: Cell): number {
   return 0.005 + central
 }
 
-function canMove(graph: Graph, a: Cell, b: Cell): boolean {
+/** Can the road run on from `a` (the Foyer side) to its neighbour `b`? */
+function canGrow(graph: Graph, a: Cell, b: Cell): boolean {
   if (a.roomId === 'generator' || b.roomId === 'generator') return false
-  if (a.kind === 'empty' || b.kind === 'empty') return true
+  // A new Path needs a Path (or a new Path) behind it — never only a room (PLACE-2).
+  if (b.kind === 'empty') return a.kind === 'empty' || a.kind === 'path'
+  // A new Path links to any adjacent Path or room (CONN-1/2).
+  if (a.kind === 'empty') return true
   return linkState(graph, cellIndex(a.x, a.y), cellIndex(b.x, b.y)) === 'strict'
 }
 
 export function buildRouteGraph(state: TempleState, graph: Graph): RouteGraph {
   const weight = new Float64Array(ROUTE_NODES)
-  const adj: number[][] = Array.from({ length: ROUTE_NODES }, () => [])
-  const link = (a: number, b: number) => {
-    adj[a]!.push(b)
-    adj[b]!.push(a)
-  }
+  const parents: number[][] = Array.from({ length: ROUTE_NODES }, () => [])
   state.grid.forEach((c, i) => (weight[i] = cellWeight(c)))
   weight[FOYER_NODE] = 0
   weight[ATZIRI_NODE] = 0
-  for (let y = 0; y < GRID_SIZE; y++) {
-    for (let x = 0; x < GRID_SIZE; x++) {
-      const a = state.grid[cellIndex(x, y)]!
-      if (x + 1 < GRID_SIZE && canMove(graph, a, state.grid[cellIndex(x + 1, y)]!)) link(cellIndex(x, y), cellIndex(x + 1, y))
-      if (y + 1 < GRID_SIZE && canMove(graph, a, state.grid[cellIndex(x, y + 1)]!)) link(cellIndex(x, y), cellIndex(x, y + 1))
+  for (const a of state.grid) {
+    for (const nb of gridNeighbours(a.x, a.y)) {
+      const b = state.grid[cellIndex(nb.x, nb.y)]!
+      if (canGrow(graph, a, b)) parents[cellIndex(b.x, b.y)]!.push(cellIndex(a.x, a.y))
     }
   }
   const f = cellIndex(FOYER_ADJACENT.x, FOYER_ADJACENT.y)
-  const fc = state.grid[f]!
-  if (fc.kind === 'empty' || linkState(graph, FOYER_NODE, f) === 'strict') link(FOYER_NODE, f)
+  if (state.grid[f]!.kind === 'empty' || linkState(graph, FOYER_NODE, f) === 'strict') parents[f]!.push(FOYER_NODE)
   const z = cellIndex(ATZIRI_ADJACENT.x, ATZIRI_ADJACENT.y)
-  const zc = state.grid[z]!
-  if (zc.kind === 'empty' || linkState(graph, ATZIRI_NODE, z) === 'strict') link(ATZIRI_NODE, z)
-  return { weight, adj }
+  if (state.grid[z]!.kind === 'empty' || linkState(graph, ATZIRI_NODE, z) === 'strict') parents[ATZIRI_NODE]!.push(z)
+  return { weight, parents }
 }
 
 export interface RoutePlan {
@@ -79,7 +81,10 @@ export interface RoutePlan {
   emptyCells: number[]
 }
 
-/** Dijkstra over node weights with pre-seeded labels, recording predecessors (O(n²), n = 83). */
+/**
+ * Dijkstra over node weights with pre-seeded labels (O(n²), n = 83): a tree rooted at u grows a new
+ * root v above it when the road may come to u from v; `how[v] = u` records the child.
+ */
 function relax(rg: RouteGraph, dist: Float64Array, how: Int32Array) {
   const done = new Uint8Array(ROUTE_NODES)
   for (;;) {
@@ -93,7 +98,7 @@ function relax(rg: RouteGraph, dist: Float64Array, how: Int32Array) {
     }
     if (u < 0) return
     done[u] = 1
-    for (const v of rg.adj[u]!) {
+    for (const v of rg.parents[u]!) {
       if (done[v]) continue
       const w = rg.weight[v]!
       if (w >= INF) continue
@@ -110,8 +115,9 @@ const BASE = -1
 const NONE = -2
 
 /**
- * Exact node-weighted Steiner tree (Dreyfus–Wagner) for ≤ 5 terminals. Returns null when the
- * terminals cannot be connected at all.
+ * Exact node-weighted Steiner tree (Dreyfus–Wagner) for ≤ 5 terminals, grown from the Foyer when it
+ * is one of them (an arborescence along `parents`). Returns null when the terminals cannot be
+ * connected at all.
  */
 export function steinerTree(rg: RouteGraph, terminals: readonly number[]): RoutePlan | null {
   const ts = Array.from(new Set(terminals))
@@ -151,10 +157,15 @@ export function steinerTree(rg: RouteGraph, terminals: readonly number[]): Route
 
   let root = -1
   let best = INF
-  for (let v = 0; v < ROUTE_NODES; v++) {
-    if (dp[full]![v]! < best) {
-      best = dp[full]![v]!
-      root = v
+  if (ts.includes(FOYER_NODE)) {
+    root = FOYER_NODE
+    best = dp[full]![FOYER_NODE]!
+  } else {
+    for (let v = 0; v < ROUTE_NODES; v++) {
+      if (dp[full]![v]! < best) {
+        best = dp[full]![v]!
+        root = v
+      }
     }
   }
   if (root < 0 || best >= INF / 2) return null

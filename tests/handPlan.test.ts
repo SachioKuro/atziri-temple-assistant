@@ -43,7 +43,37 @@ describe('plan the whole hand', { timeout: 30_000 }, () => {
     expect(Number(plan.result.match(/[\d.]+/)![0])).toBeGreaterThan(0)
   })
 
-  it('no card that helps → no plan', () => {
+  it('an empty hand → no plan', () => {
     expect(planHand(withHand(build({}), []))).toBeNull()
+  })
+
+  it('nothing advances the road: the plan says where it goes on, and offers the least harmful card (CARD-7)', () => {
+    // A user's temple: the road stops at E3 heading north; the Architect sits at H8.
+    const temple = withHand(
+      build({
+        E1: 'path:NES',
+        E2: 'path:NESW',
+        E3: 'path:NESW',
+        D2: 'path:EW',
+        C2: 'path:NESW',
+        F1: 'path:ESW',
+        C1: 'garrison',
+        F3: 'garrison',
+        G1: 'garrison',
+        H8: 'architect_chamber',
+      }),
+      ['path:NEW', 'alchemy_lab', 'smithy', 'path:NE', 'thaumaturge', 'corruption_chamber'],
+    )
+    const plan = planHand(temple)!
+    expect(plan.stall).toBeDefined()
+    expect(plan.stall!.reasons[0]).toContain('E4')
+    expect(plan.stall!.reasons[0]).toContain('toward E3')
+    expect(plan.result).toBe('No progress')
+    expect(plan.steps).toHaveLength(1)
+    const [step] = plan.steps
+    expect(['path:NEW', 'path:NE']).not.toContain(step!.code)
+    expect(plan.kept).toHaveLength(5)
+    const s1 = reducer(createInitialState(temple), { type: 'card/placeMany', steps: [{ code: step!.code, x: step!.x, y: step!.y }] })
+    expect(getCell(s1.temple, step!.x, step!.y).roomId).toBe(step!.code)
   })
 })

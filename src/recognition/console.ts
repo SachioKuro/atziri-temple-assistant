@@ -291,10 +291,12 @@ function classify(x: number, y: number, f: CellFeatures, darkLevel: number): Cel
   const contrast = DIRS.map((d) => f.arms[d] - f.bg)
   const exits = DIRS.filter((_, i) => contrast[i]! >= ARM_MIN)
   const hub = f.center - f.bg >= HUB_MIN
-  if (exits.length >= 2) {
+  if (exits.length >= 2 && hub) {
     const nearest = Math.min(...contrast.map((c) => Math.abs(c - ARM_MIN)))
-    return { x, y, kind: 'path', exits, confidence: hub ? clamp01(nearest / 6) : 0 }
+    return { x, y, kind: 'path', exits, confidence: clamp01(nearest / 6) }
   }
+  // Light edges around a dark centre: the outline the game draws on the tile under the mouse, not corridors.
+  if (exits.length >= 2) return { x, y, kind: 'empty', confidence: 0 }
   if (exits.length === 1 || hub) return { x, y, kind: 'path', exits: null, confidence: 0 }
   return { x, y, kind: 'empty', confidence: clamp01((ARM_MIN - Math.max(...contrast)) / 3) }
 }
