@@ -1,6 +1,6 @@
 import type { TempleState } from '../domain/types'
 import { cellIndex, cellLabel } from '../domain/coords'
-import { DATA_PATCH } from '../domain/catalog'
+import { CHECKED_VERSIONS, versionChecked } from '../domain/catalog'
 import { parseCard } from '../domain/cards'
 import { medallionCard } from '../domain/medallions'
 import { checkPlacement, placementContext } from '../placement/legality'
@@ -64,9 +64,9 @@ export function recommendCard(state: TempleState, code: string, from: 'hand' | '
     level = Math.max(0, level - 1)
     notes.push('Your temple input disagrees with the rules somewhere (see Temple check).')
   }
-  if (state.gameVersion !== DATA_PATCH) {
+  if (!versionChecked(state.gameVersion)) {
     level = 0
-    notes.push(`Game version ${state.gameVersion} differs from the data (${DATA_PATCH}); rules may have changed.`)
+    notes.push(`Game version ${state.gameVersion} is not one the rules are checked for (${CHECKED_VERSIONS.join(', ')}); rules may have changed.`)
   }
 
   const advice = [...(boss?.advice ?? [])]

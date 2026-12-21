@@ -74,6 +74,15 @@ describe('errata', () => {
     expect(tierDef(spy, 1)!.mayDropMedallions).toContain('Quipolatl')
   })
 
+  it('DATA-8: Corruption Chamber raises the chance of monster modifiers on every tier', () => {
+    const room = requireRoom('corruption_chamber')
+    expect([1, 2, 3, 4].map((t) => tierDef(room, t)!.effects.find((e) => e.includes('chance of Monster Modifiers')))).toEqual(
+      [10, 25, 35, 40].map((v) => `Rare Monsters have ${v}% increased chance of Monster Modifiers`),
+    )
+    expect(tierDef(room, 3)!.effects[0]).toBe('Area contains an additional Corrupted Abomination')
+    expect(room.errata).toContain('DATA-8')
+  })
+
   it('DATA-6: Treasure Vault card name is "Sealed Vault"; vault display names are searchable', () => {
     expect(requireRoom('treasure_vault').cardName).toBe('Sealed Vault')
     expect(findRoomByExactName("Kishara's Vault")?.id).toBe('currency_vault')

@@ -5,6 +5,7 @@ import { parseCard } from '../src/domain/cards'
 import { createEmptyTemple, withCell } from '../src/domain/state'
 import type { TempleState } from '../src/domain/types'
 import { bossContext } from '../src/optimizer/bossRush'
+import { versionChecked } from '../src/domain/catalog'
 import { at, build, idx } from './helpers'
 
 const column = (from: number, to: number, value = 'path:NS') =>
@@ -44,14 +45,23 @@ describe('Boss Rush (test 15: progression first)', () => {
     if (onRoad) expect(onRoad.risks.join(' ')).toContain('main road')
   })
 
-  it('Reach the Architect: a Path toward him beats one that only builds toward Atziri (PROG-1/5)', () => {
-    // Road E1–E5; the Architect at A5 needs D5, C5, B5; Atziri needs E6–E9. Column E alone would win on centrality.
+  it('the road to Atziri comes before the Architect (STRAT-BR-6)', () => {
+    // Road E1–E5; Atziri needs E6–E9; the Architect at A5 needs D5, C5, B5 on top.
     const r = recommendCard(build({ ...column(1, 5), A5: 'architect_chamber' }), 'path:NESW')!
+    expect(cellOf(r)).toEqual(at('E6'))
+    expect(r.best!.summary).toBe('Road 4 → 3')
+    expect(r.route).toMatchObject({ placements: 7, toAtziri: 4 })
+    const d5 = r.alternatives.find((a) => a.x === at('D5').x && a.y === at('D5').y)!
+    expect(d5.summary).toBe('Architect 3 → 2')
+    expect(d5.reasons.join(' ')).toContain('kill him only after it')
+    expect(d5.tags.map((t) => t.text)).toContain('Architect early')
+  })
+
+  it('once the road is built, his branch is next', () => {
+    const r = recommendCard(build({ ...column(1, 9), A5: 'architect_chamber' }), 'path:NESW')!
     expect(cellOf(r)).toEqual(at('D5'))
     expect(r.best!.summary).toBe('Architect 3 → 2')
-    expect(r.route).toMatchObject({ placements: 7, toArchitect: 3 })
-    const e6 = r.alternatives.find((a) => a.x === at('E6').x && a.y === at('E6').y)!
-    expect(e6.reasons.join(' ')).toContain('toward Atziri only')
+    expect(r.route).toMatchObject({ placements: 3, toAtziri: 0 })
   })
 
   it('only modifiers that strengthen monsters are flagged — item rarity from monsters is not', () => {
@@ -60,6 +70,7 @@ describe('Boss Rush (test 15: progression first)', () => {
     expect(recommendCard(s, 'synthflesh_lab')!.best!.risks.join(' ')).not.toContain('tougher')
     expect(recommendCard(s, 'garrison')!.best!.risks.join(' ')).toContain('tougher')
     expect(recommendCard(s, 'armoury')!.best!.risks.join(' ')).toContain('tougher')
+    expect(recommendCard(s, 'corruption_chamber')!.best!.risks.join(' ')).toContain('chance of Monster Modifiers')
   })
 
   it('Royal Access Chamber goes to the offered tile that is cheapest to link', () => {
@@ -149,8 +160,15 @@ describe('recommendation quality (tests 21–23)', () => {
     expect(r.label).toContain('verified legal cell')
   })
 
-  it('test 20: a different game version drops confidence to low', () => {
-    expect(recommendCard({ ...createEmptyTemple(), gameVersion: '1.0' }, 'path:NS')!.confidence).toBe('low')
+  it('test 20: a game version the rules are not checked for drops confidence to low', () => {
+    expect(recommendCard({ ...createEmptyTemple(), gameVersion: '0.4.0' }, 'path:NS')!.confidence).toBe('low')
+    expect(recommendCard({ ...createEmptyTemple(), gameVersion: '1.1' }, 'path:NS')!.confidence).toBe('low')
+  })
+
+  it('1.0 is checked: its game files match the data (any 1.0 hotfix counts)', () => {
+    expect(createEmptyTemple().gameVersion).toBe('1.0')
+    for (const v of ['1.0', '1.0.0', '1.0.0c', '0.5.5']) expect(recommendCard({ ...createEmptyTemple(), gameVersion: v }, 'path:NS')!.confidence).toBe('high')
+    expect(versionChecked('1.05')).toBe(false)
   })
 
   it('unknown cards yield no recommendation (test 19)', () => {

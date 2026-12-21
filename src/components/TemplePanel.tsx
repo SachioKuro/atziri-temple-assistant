@@ -2,7 +2,7 @@ import type { Dispatch } from 'react'
 import type { TempleState } from '../domain/types'
 import { TRANSCENDENT_PROGRESS } from '../domain/types'
 import type { Action } from '../state/store'
-import { DATA_PATCH } from '../domain/catalog'
+import { CHECKED_VERSIONS, DATA_PATCH } from '../domain/catalog'
 
 interface Props {
   temple: TempleState
@@ -28,7 +28,7 @@ export function TemplePanel({ temple, dispatch }: Props) {
           className="input"
           value={temple.gameVersion}
           onChange={(e) => dispatch({ type: 'temple/settings', gameVersion: e.target.value })}
-          title={`Knowledge data is for ${DATA_PATCH}`}
+          title={`Rules are checked for PoE2 ${CHECKED_VERSIONS.join(' and ')} (data from the ${DATA_PATCH} game files)`}
         />
 
         <label htmlFor="area-level">Temple area level</label>

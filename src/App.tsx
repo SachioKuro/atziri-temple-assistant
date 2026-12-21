@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useState } from 'react'
 import { createInitialState, reducer } from './state/store'
 import { loadCurrentTemple, saveCurrentTemple } from './persistence/storage'
-import { DATA_PATCH } from './domain/catalog'
+import { CHECKED_VERSIONS, DATA_PATCH, GAME_VERSION, versionChecked } from './domain/catalog'
 import { parseCard } from './domain/cards'
 import { GRID_SIZE } from './domain/coords'
 import { deriveTemple } from './engine/derive'
@@ -228,7 +228,7 @@ export default function App() {
   const onCellContextMenu = useCallback((x: number, y: number) => dispatch({ type: 'cell/paint', x, y, brush: { kind: 'erase' } }), [])
   const built = useMemo(() => temple.grid.some((c) => c.kind !== 'empty'), [temple])
 
-  const mismatch = temple.gameVersion !== DATA_PATCH
+  const mismatch = !versionChecked(temple.gameVersion)
 
   return (
     <div className="app">
@@ -245,7 +245,7 @@ export default function App() {
 
       {mismatch && (
         <div className="banner warn" role="alert">
-          Rules are verified for PoE2 {DATA_PATCH}; you set {temple.gameVersion || 'an unknown version'} — treat recommendations with care.
+          Rules are checked for PoE2 {CHECKED_VERSIONS.join(' and ')}; you set {temple.gameVersion || 'an unknown version'} — treat recommendations with care.
         </div>
       )}
 
@@ -263,7 +263,15 @@ export default function App() {
             </span>
             {route && planning && (
               <span className="chip" title={boss?.advice.join('\n')}>
-                Road <b>{route.placements}</b> left
+                {route.toAtziri !== undefined && route.placements > route.toAtziri ? (
+                  <>
+                    Road <b>{route.toAtziri}</b> · Architect <b>+{route.placements - route.toAtziri}</b>
+                  </>
+                ) : (
+                  <>
+                    Road <b>{route.placements}</b> left
+                  </>
+                )}
               </span>
             )}
             <span className={`chip ${derived.atziri.strict ? 'ok' : ''}`} title="Atziri's Chamber linked to the Foyer">
@@ -361,7 +369,7 @@ export default function App() {
       </main>
 
       <footer className="app-footer muted small">
-        Fan-made · rules from PoE2 {DATA_PATCH} game data · not affiliated with Grinding Gear Games ·{' '}
+        Fan-made · rules from PoE2 {DATA_PATCH} game data, checked against {GAME_VERSION} · not affiliated with Grinding Gear Games ·{' '}
         <a href={REPO_URL} target="_blank" rel="noreferrer">
           GitHub
         </a>

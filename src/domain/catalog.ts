@@ -230,6 +230,20 @@ export const DATA_PATCH = BUILT.meta.patch
 export const DATA_CLIENT_BUILD = BUILT.meta.clientBuild
 export const DATA_LAST_CHECKED = BUILT.meta.lastChecked
 
+/** The current game version: new temples start with it. */
+export const GAME_VERSION = '1.0'
+/**
+ * Game versions the rules hold for: the data snapshot, and 1.0 — its game files were compared with the
+ * snapshot on 2026-12-21 and its patch notes up to 1.0.0c read: no temple changes (knowledge-audit §2).
+ */
+export const CHECKED_VERSIONS: readonly string[] = [DATA_PATCH, GAME_VERSION]
+
+/** "1.0", "1.0.0" and "1.0.0c" all count as 1.0. */
+export function versionChecked(version: string): boolean {
+  const v = version.trim().toLowerCase()
+  return CHECKED_VERSIONS.some((c) => v === c || (v.startsWith(c) && /^[.a-z]/.test(v.slice(c.length))))
+}
+
 export const ALL_ROOMS: readonly RoomDef[] = BUILT.rooms
 export const MEDALLIONS: readonly MedallionDef[] = BUILT.medallions
 

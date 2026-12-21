@@ -1,7 +1,7 @@
 import type { Cell, Dir, FarmingTarget, TempleState } from '../domain/types'
 import { CELL_COUNT, GRID_SIZE } from '../domain/coords'
 import { exitsCode } from '../domain/cards'
-import { DATA_PATCH } from '../domain/catalog'
+import { DATA_PATCH, GAME_VERSION } from '../domain/catalog'
 import { type ImportResult, parseTempleState } from './io'
 
 /**
@@ -73,7 +73,7 @@ export function encodeShare(temple: TempleState): string {
   if (temple.farmingTarget !== 'balanced') compact.t = temple.farmingTarget
   if (temple.templeAreaLevel !== undefined) compact.l = temple.templeAreaLevel
   if (temple.atlasNotables.length) compact.n = [...temple.atlasNotables]
-  if (temple.gameVersion !== DATA_PATCH) compact.g = temple.gameVersion
+  if (temple.gameVersion !== GAME_VERSION) compact.g = temple.gameVersion
   return toBase64Url(JSON.stringify(compact))
 }
 
@@ -114,7 +114,7 @@ export function decodeShare(code: string): ImportResult {
   const bits = typeof c.p === 'number' ? c.p : 0
   const result = parseTempleState({
     patch: DATA_PATCH,
-    gameVersion: typeof c.g === 'string' ? c.g : DATA_PATCH,
+    gameVersion: typeof c.g === 'string' ? c.g : GAME_VERSION,
     grid,
     foyer: { x: 4, y: GRID_SIZE },
     atziriEndpoint: { x: 4, y: -1 },

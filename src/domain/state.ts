@@ -1,6 +1,6 @@
 import type { Cell, TempleState } from './types'
 import { ATZIRI, CELL_COUNT, FOYER, GRID_SIZE, cellIndex, inGrid } from './coords'
-import { DATA_PATCH, getRoom } from './catalog'
+import { DATA_PATCH, GAME_VERSION, getRoom } from './catalog'
 
 export function emptyCell(x: number, y: number): Cell {
   return { x, y, kind: 'empty', confirmedByUser: false }
@@ -12,7 +12,7 @@ export function createEmptyTemple(): TempleState {
   return {
     schemaVersion: 1,
     patch: DATA_PATCH,
-    gameVersion: DATA_PATCH,
+    gameVersion: GAME_VERSION,
     grid,
     foyer: { ...FOYER },
     atziriEndpoint: { ...ATZIRI },

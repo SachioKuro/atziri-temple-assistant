@@ -75,6 +75,22 @@ export const ERRATA: readonly Erratum[] = [
     },
   },
   {
+    id: 'DATA-8',
+    roomIds: ['corruption_chamber'],
+    description: 'Monster modifier chance restored on every tier: game data has it, the 0.5.5 cheat sheet printed no text for it (tiers 1–2 had no effect at all).',
+    source:
+      "ExileDB Vaal Temple Cheat Sheet, game files 1.0 (checked 2026-12-21); PoE2DB Atziri's Temple, raw stat «map rare monster modifiers chance %» 10/25/35/40",
+    apply: (room) => {
+      const chance: Record<number, number> = { 1: 10, 2: 25, 3: 35, 4: 40 }
+      for (const t of room.tiers) {
+        const v = chance[t.tier]
+        if (v === undefined) continue
+        const line = `Rare Monsters have ${v}% increased chance of Monster Modifiers`
+        if (!t.effects.includes(line)) t.effects.push(line)
+      }
+    },
+  },
+  {
     id: 'DATA-6',
     roomIds: [
       'treasure_vault',

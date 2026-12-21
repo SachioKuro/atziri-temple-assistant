@@ -12,7 +12,7 @@ import type { CandidateEval, RoutePreview, Tag } from './types'
 export type BossPhase = 'get_key' | 'no_architect' | 'place_rac' | 'connect_rac' | 'reach_atziri'
 
 export const PHASE_LABEL: Record<BossPhase, string> = {
-  get_key: 'Reach the Architect',
+  get_key: 'Road to Atziri, then the Architect',
   no_architect: "Mark the Architect's Chamber",
   place_rac: 'Place the Royal Access Chamber',
   connect_rac: 'Link Royal Access + Atziri',
@@ -25,9 +25,12 @@ export interface BossContext {
   terminals: number[]
   targetNames: string[]
   plan: RoutePlan | null
-  /** Reach the Architect: the way to him alone, which comes before the rest of the road (PROG-1/5); null in other phases. */
+  /** The road Foyer → Atziri alone. While the Architect is alive it is built before his branch (STRAT-BR-6). */
+  roadPlan: RoutePlan | null
+  /** get_key only: the way Foyer → Architect alone (0 placements = he is linked); null in other phases. */
   keyPlan: RoutePlan | null
-  keyTerminals: number[] | null
+  /** get_key only: the cheapest road to Atziri runs through his chamber — he is in the way (STRAT-BR-6). */
+  architectOnRoad: boolean
   advice: string[]
 }
 
@@ -59,7 +62,7 @@ export function bossContext(state: TempleState, base: DerivedTemple = deriveTemp
     terminals.push(cellIndex(arch.x, arch.y))
     targetNames.push(`Architect's Chamber (${cellLabel(arch.x, arch.y)})`)
     advice.push(
-      'Reach and defeat the Architect first — he gives the Royal Access Chamber card (PROG-1). Paths toward him rank first; where the way is shared, the road to Atziri grows with it (STRAT-BR-1).',
+      'Build the road to Atziri first, then link the Architect and kill him — sooner only if he stands on the road. His death destabilises ~30% of the temple instead of ~10% and moves his chamber (STRAT-BR-6, DESTAB-1, GRID-7); he gives the Royal Access Chamber card (PROG-1).',
     )
     if (state.templeAreaLevel === undefined) advice.push('Set the temple area level: the Royal Access Chamber is only offered at 75+ (CARD-6).')
     else if (state.templeAreaLevel < 75) advice.push(`Temple area level ${state.templeAreaLevel} < 75: the Architect will NOT offer the Royal Access Chamber (CARD-6).`)
@@ -69,17 +72,34 @@ export function bossContext(state: TempleState, base: DerivedTemple = deriveTemp
   }
 
   const rg = buildRouteGraph(state, base.graph)
-  const keyTerminals = phase === 'get_key' && arch ? [FOYER_NODE, cellIndex(arch.x, arch.y)] : null
-  return { base, phase, terminals, targetNames, plan: steinerTree(rg, terminals), keyPlan: keyTerminals && steinerTree(rg, keyTerminals), keyTerminals, advice }
+  const plan = steinerTree(rg, terminals)
+  const roadPlan = terminals.length === 2 ? plan : steinerTree(rg, [FOYER_NODE, ATZIRI_NODE])
+  const archNode = phase === 'get_key' && arch ? cellIndex(arch.x, arch.y) : null
+  return {
+    base,
+    phase,
+    terminals,
+    targetNames,
+    plan,
+    roadPlan,
+    keyPlan: archNode === null ? null : steinerTree(rg, [FOYER_NODE, archNode]),
+    architectOnRoad: archNode !== null && (roadPlan?.nodes.includes(archNode) ?? false),
+    advice,
+  }
 }
 
 export function routePreview(ctx: BossContext): RoutePreview | undefined {
   if (!ctx.plan) return undefined
-  return { placements: ctx.plan.placements, emptyCells: ctx.plan.emptyCells, targets: ctx.targetNames, ...(ctx.keyPlan ? { toArchitect: ctx.keyPlan.placements } : {}) }
+  return {
+    placements: ctx.plan.placements,
+    emptyCells: ctx.plan.emptyCells,
+    targets: ctx.targetNames,
+    ...(ctx.phase === 'get_key' && ctx.roadPlan ? { toAtziri: ctx.roadPlan.placements } : {}),
+  }
 }
 
 /** Tier effects that make monsters tougher or more numerous; item rarity and experience from monsters do not count. */
-const TOUGHER_MONSTERS = /Monsters have .*increased Effectiveness|Monster Packs|increased (?:Rare|Magic) Monsters/
+const TOUGHER_MONSTERS = /Monsters have .*increased Effectiveness|Monster Packs|increased (?:Rare|Magic) Monsters|chance of Monster Modifiers/
 
 function createsLoop(base: DerivedTemple, after: DerivedTemple, n: number): boolean {
   const linkedBefore = after.graph.adjacency.strict[n]!.filter((m) => base.reachStrict.has(m))
@@ -111,14 +131,15 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
   const left = plan?.placements ?? Infinity
   const blocks = Number.isFinite(before) && !Number.isFinite(left)
   const progress = Number.isFinite(before) && Number.isFinite(left) ? before - left : 0
-  // Reach the Architect: the way to him is measured on its own and ranks before the whole road (PROG-1/5).
-  const toKey = ctx.keyTerminals !== null
-  const keyPlan = ctx.keyTerminals ? steinerTree(rg, ctx.keyTerminals) : null
-  const keyBefore = ctx.keyPlan?.placements ?? Infinity
-  const keyLeft = keyPlan?.placements ?? Infinity
-  const keyProgress = Number.isFinite(keyBefore) && Number.isFinite(keyLeft) ? keyBefore - keyLeft : 0
+  // While the Architect is alive the road to Atziri alone ranks before the whole tree: build it first, link
+  // and kill him after (STRAT-BR-6) — his death destabilises ~30% (DESTAB-1) and moves his chamber (GRID-7).
+  const roadFirst = ctx.phase === 'get_key'
+  const roadPlan = roadFirst ? steinerTree(rg, [FOYER_NODE, ATZIRI_NODE]) : null
+  const roadBefore = ctx.roadPlan?.placements ?? Infinity
+  const roadLeft = roadPlan?.placements ?? Infinity
+  const roadProgress = roadFirst && Number.isFinite(roadBefore) && Number.isFinite(roadLeft) ? roadBefore - roadLeft : 0
   const loop = createsLoop(ctx.base, after, n)
-  const onRoute = (plan?.nodes.includes(n) ?? false) || (keyPlan?.nodes.includes(n) ?? false)
+  const onRoute = (plan?.nodes.includes(n) ?? false) || (roadPlan?.nodes.includes(n) ?? false)
   const padding = plan ? Math.min(2, gridNeighbours(x, y).filter((nb) => plan.nodes.includes(cellIndex(nb.x, nb.y))).length) : 0
   const central = -Math.abs(x - 4)
   const targets = ctx.targetNames.join(' + ')
@@ -138,50 +159,66 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
 
   if (card.type === 'path') {
     const buildable = plan ? nextBuildable(after, applied.state, plan) : 0
-    keys = toKey ? [blocks ? 0 : 1, keyProgress, progress, loop ? 0 : 1, buildable, central] : [blocks ? 0 : 1, progress, loop ? 0 : 1, buildable, central]
-    beneficial = !blocks && (progress > 0 || keyProgress > 0)
+    keys = roadFirst ? [blocks ? 0 : 1, roadProgress, progress, loop ? 0 : 1, buildable, central] : [blocks ? 0 : 1, progress, loop ? 0 : 1, buildable, central]
+    beneficial = !blocks && (progress > 0 || roadProgress > 0)
     ruleRefs.push('PLACE-2', 'CONN-1', 'CONN-9')
-    if (keyProgress > 0) {
+    // Only the Architect's branch gets shorter (the road to Atziri stays as it is).
+    const branchOnly = roadFirst && roadProgress === 0 && progress > 0
+    const branch = (total: number, road: number) => total - road
+    if (roadProgress > 0) {
       reasons.push(
-        keyLeft === 0
-          ? 'Reaches the Architect — defeat him for the Royal Access Chamber card (PROG-1).'
-          : `Brings the Architect closer: placements to reach him ${keyBefore} → ${keyLeft} (PROG-1).`,
+        roadLeft === 0
+          ? 'Completes the road to Atziri — next, link the Architect and kill him for the Royal Access Chamber card (STRAT-BR-6, PROG-1).'
+          : `Advances the road to Atziri: placements ${roadBefore} → ${roadLeft}. The road comes before the Architect (STRAT-BR-6).`,
       )
-    }
-    if (progress > 0) {
+    } else if (branchOnly) {
+      reasons.push(
+        left === 0
+          ? 'Reaches the Architect — kill him for the Royal Access Chamber card (PROG-1).'
+          : `Brings the Architect closer: ${branch(before, roadBefore)} → ${branch(left, roadLeft)} placement(s) beyond the road.`,
+      )
+      if (roadBefore > 0) reasons.push('The road to Atziri is not finished — kill him only after it: his death destabilises ~30% of the temple (STRAT-BR-6, DESTAB-1).')
+    } else if (progress > 0) {
       reasons.push(`Advances the road: placements still needed ${before} → ${left} (${targets}).`)
-      if (progress > 1) reasons.push('Joins an existing section of road, saving several placements at once.')
-      if (left === 0) reasons.push(`Completes the route — ${targets} linked to the Foyer.`)
-      if (toKey && keyProgress === 0 && keyLeft > 0) reasons.push('Builds toward Atziri only — while the Architect is unreached, Paths toward him come first (PROG-5).')
-    } else if (keyProgress === 0) {
+    }
+    if (progress > 1) reasons.push('Joins an existing section of road, saving several placements at once.')
+    if (left === 0 && progress > 0 && !branchOnly) reasons.push(`Completes the route — ${targets} linked to the Foyer.`)
+    if (progress === 0 && roadProgress === 0) {
       reasons.push(Number.isFinite(before) && before === 0 ? 'The route is already complete; this Path adds no Boss Rush value.' : 'No legal cell for this Path shape advances the road right now.')
     }
-    if (x === 4 && progress > 0) reasons.push('Stays in the central column E — the straight central road every guide uses (STRAT-BR-1).')
-    if (progress === 0 && keyProgress === 0 && buildable > 0) reasons.push(`Leaves ${buildable} road cell(s) ready to be built next turn.`)
+    const roadGrows = roadFirst ? roadProgress > 0 : progress > 0
+    if (x === 4 && roadGrows) reasons.push('Stays in the central column E — the straight central road every guide uses (STRAT-BR-1).')
+    if (progress === 0 && roadProgress === 0 && buildable > 0) reasons.push(`Leaves ${buildable} road cell(s) ready to be built next turn.`)
     summary =
-      keyProgress > 0
-        ? keyLeft === 0
-          ? 'Reaches the Architect'
-          : `Architect ${keyBefore} → ${keyLeft}`
-        : progress > 0
+      roadProgress > 0
+        ? roadLeft === 0
+          ? 'Completes the road'
+          : `Road ${roadBefore} → ${roadLeft}`
+        : branchOnly
           ? left === 0
-            ? 'Completes the route'
-            : `Road ${before} → ${left}`
-          : 'No road progress'
-    if (keyLeft === 0 && keyProgress > 0) tags.push({ text: 'Reaches the Architect', tone: 'good', title: reasons[0] })
-    if (left === 0 && progress > 0) tags.push({ text: 'Route complete', tone: 'good', title: reasons.find((r) => r.startsWith('Completes')) })
-    if (x === 4 && progress > 0) tags.push({ text: 'Column E', tone: 'info', title: 'Central road (STRAT-BR-1)' })
+            ? 'Reaches the Architect'
+            : `Architect ${branch(before, roadBefore)} → ${branch(left, roadLeft)}`
+          : progress > 0
+            ? left === 0
+              ? 'Completes the route'
+              : `Road ${before} → ${left}`
+            : 'No road progress'
+    if (roadProgress > 0 && roadLeft === 0) tags.push({ text: 'Road complete', tone: 'good', title: reasons[0] })
+    if (branchOnly && left === 0) tags.push({ text: 'Reaches the Architect', tone: 'good', title: reasons[0] })
+    if (branchOnly && roadBefore > 0) tags.push({ text: 'Architect early', tone: 'info', title: 'The road to Atziri comes first — kill him after it (STRAT-BR-6)' })
+    if (!roadFirst && left === 0 && progress > 0) tags.push({ text: 'Route complete', tone: 'good', title: reasons.find((r) => r.startsWith('Completes')) })
+    if (x === 4 && roadGrows) tags.push({ text: 'Column E', tone: 'info', title: 'Central road (STRAT-BR-1)' })
   } else if (card.type === 'room') {
-    keys = toKey
-      ? [blocks ? 0 : 1, onRoute ? 0 : 1, keyProgress, progress, loop ? 0 : 1, padding, central]
+    keys = roadFirst
+      ? [blocks ? 0 : 1, onRoute ? 0 : 1, roadProgress, progress, loop ? 0 : 1, padding, central]
       : [blocks ? 0 : 1, onRoute ? 0 : 1, progress, loop ? 0 : 1, padding, central]
     beneficial = !blocks && !onRoute && padding > 0
     ruleRefs.push('PLACE-3', 'CONN-10')
     const room = getRoom(card.roomId)
     if (onRoute) risks.push('Puts a room on the main road — it must be cleared on every run (STRAT-BR-1/4).')
     else reasons.push('Kept off the main road, so the road stays Path-only (STRAT-BR-1).')
-    if (progress < 0) risks.push(`Blocks the planned road: ${-progress} extra placement(s) needed.`)
-    if (keyProgress < 0) risks.push(`Blocks the way to the Architect: ${-keyProgress} extra placement(s) needed.`)
+    if (roadProgress < 0) risks.push(`Blocks the road to Atziri: ${-roadProgress} extra placement(s) needed.`)
+    else if (progress < 0) risks.push(`Blocks the planned road: ${-progress} extra placement(s) needed.`)
     if (!onRoute && padding > 0) reasons.push('Sits beside the road as destabilisation padding (STRAT-BR-2 — a community heuristic, not a guarantee).')
     const t1 = room ? tierDef(room, room.startsAtTier) : undefined
     const monsterMod = t1?.effects.find((e) => TOUGHER_MONSTERS.test(e))
@@ -195,8 +232,8 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
           ? { text: 'Padding', tone: 'good', title: 'Beside the road as destabilisation padding (STRAT-BR-2, heuristic)' }
           : { text: 'Off the road', tone: 'info' },
     )
-    if (progress < 0) tags.push({ text: `+${-progress} detour`, tone: 'warn', title: 'Blocks the planned road' })
-    if (keyProgress < 0) tags.push({ text: `+${-keyProgress} to the Architect`, tone: 'warn', title: 'Blocks the way to the Architect' })
+    const detour = Math.max(-roadProgress, -progress)
+    if (detour > 0) tags.push({ text: `+${detour} detour`, tone: 'warn', title: roadProgress < 0 ? 'Blocks the road to Atziri' : 'Blocks the planned road' })
     if (monsterMod) tags.push({ text: 'Tougher monsters', tone: 'warn', title: monsterMod })
   } else {
     // Restricted card: choose the offered tile that is cheapest to keep linked (PLACE-7).
@@ -231,8 +268,14 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
     summary,
     tags,
     breakdown: [
-      ...(toKey ? [{ label: 'Placements to the Architect', value: `${keyBefore === Infinity ? '—' : keyBefore} → ${keyLeft === Infinity ? 'blocked' : keyLeft}`, priority: 1 }] : []),
-      { label: 'Placements still needed', value: `${before === Infinity ? '—' : before} → ${left === Infinity ? 'blocked' : left}`, priority: 1 },
+      ...(roadFirst
+        ? [{ label: 'Placements for the road to Atziri', value: `${roadBefore === Infinity ? '—' : roadBefore} → ${roadLeft === Infinity ? 'blocked' : roadLeft}`, priority: 1 }]
+        : []),
+      {
+        label: roadFirst ? 'Placements in all, with the Architect' : 'Placements still needed',
+        value: `${before === Infinity ? '—' : before} → ${left === Infinity ? 'blocked' : left}`,
+        priority: 1,
+      },
       ...(card.type === 'room' ? [{ label: 'On the main road', value: onRoute ? 'yes' : 'no', priority: 2 }] : []),
       { label: 'Creates a loop', value: loop ? 'yes' : 'no', priority: card.type === 'room' ? 4 : 3 },
       ...(card.type === 'room' ? [{ label: 'Road cells beside it', value: String(padding), priority: 5 }] : []),
@@ -244,8 +287,8 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
     ruleRefs,
     uncertain,
     beneficial,
-    // Road progress first (the way to the Architect counts double while he is unreached); a Royal Access
-    // Chamber that can be linked is always worth placing; padding last.
-    handValue: card.type === 'path' ? 2 * keyProgress + progress : card.type === 'restricted' ? (card.roomId === 'royal_access_chamber' && plan ? 1 : 0.05) : beneficial ? 0.1 : 0,
+    // Road progress first (the road to Atziri counts double while the Architect is alive, STRAT-BR-6); a
+    // Royal Access Chamber that can be linked is always worth placing; padding last.
+    handValue: card.type === 'path' ? 2 * roadProgress + progress : card.type === 'restricted' ? (card.roomId === 'royal_access_chamber' && plan ? 1 : 0.05) : beneficial ? 0.1 : 0,
   }
 }

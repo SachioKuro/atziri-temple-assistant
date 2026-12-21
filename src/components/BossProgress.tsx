@@ -1,9 +1,9 @@
 import type { Dispatch } from 'react'
 import type { Action } from '../state/store'
 import { type BossProgress as Progress, type ProgressAction, type StepId, RAC } from '../optimizer/progress'
-import { RoomIcon } from './Glyphs'
+import { PathIcon, RoomIcon } from './Glyphs'
 
-const ICON: Record<StepId, string> = { architect: 'architect_chamber', rac: 'royal_access_chamber', atziri: 'atziri_chamber' }
+const ICON: Record<Exclude<StepId, 'road'>, string> = { architect: 'architect_chamber', rac: 'royal_access_chamber', atziri: 'atziri_chamber' }
 
 interface Props {
   progress: Progress
@@ -11,7 +11,7 @@ interface Props {
   dispatch: Dispatch<Action>
 }
 
-/** Boss Rush at a glance: Architect → Royal Access Chamber → Atziri, what to do now, one-click progress. */
+/** Boss Rush at a glance: road → Architect → Royal Access Chamber → Atziri, what to do now, one-click progress. */
 export function BossProgress({ progress, cards, dispatch }: Props) {
   const run = (a: ProgressAction) => {
     switch (a) {
@@ -44,15 +44,18 @@ export function BossProgress({ progress, cards, dispatch }: Props) {
     <section className="panel boss-progress" aria-label="Boss Rush progress">
       <header className="panel-head">
         <h2>Road to Atziri</h2>
-        <span className="muted small" title="At least two temple runs (PROG-5): 1 — reach and kill the Architect for the Royal Access Chamber card; 2 — link the chamber and Atziri, complete it, fight her.">
-          usually 2 runs
+        <span
+          className="muted small"
+          title="The road to Atziri first, over as many runs as it takes (STRAT-BR-6). Then at least two runs (PROG-5): 1 — link and kill the Architect for the Royal Access Chamber card; 2 — link the chamber, complete it, fight Atziri. With the road kept, a fight every other run."
+        >
+          road, then 2 runs
         </span>
       </header>
       <ol className="stepper">
         {progress.steps.map((s) => (
           <li key={s.id} className={`step ${s.state}`} aria-current={s.state === 'current' ? 'step' : undefined}>
             <span className="step-icon">
-              <RoomIcon roomId={ICON[s.id]} size={42} />
+              {s.id === 'road' ? <PathIcon exits={['N', 'S']} size={40} diamond /> : <RoomIcon roomId={ICON[s.id]} size={42} />}
               {s.state === 'done' && <span className="step-check">✓</span>}
             </span>
             <span className="step-title">{s.title}</span>

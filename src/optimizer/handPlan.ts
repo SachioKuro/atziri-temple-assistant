@@ -41,17 +41,25 @@ export interface HandPlan {
 const PHASE_RANK = { no_architect: 0, get_key: 1, place_rac: 2, connect_rac: 3, reach_atziri: 4 } as const
 
 /**
- * Whole-temple comparison of where a plan ends: Boss Rush = phase, then fewer placements left (to the
- * Architect first while he is the target); Farming = temple value.
+ * Whole-temple comparison of where a plan ends: Boss Rush = phase, then fewer placements left (the road
+ * to Atziri first while the Architect is alive, STRAT-BR-6); Farming = temple value.
  */
 function outcome(state: TempleState): { keys: number[]; text: (start: number[]) => string } {
   const derived = deriveTemple(state)
   if (state.objective === 'boss_rush') {
     const ctx = bossContext(state, derived)
     const left = ctx.plan ? ctx.plan.placements : 99
-    if (ctx.keyTerminals) {
-      const toKey = ctx.keyPlan ? ctx.keyPlan.placements : 99
-      return { keys: [PHASE_RANK[ctx.phase], -toKey, -left], text: (start) => `Architect ${-start[1]!} → ${toKey} · Road ${-start[2]!} → ${left}` }
+    if (ctx.phase === 'get_key') {
+      const road = ctx.roadPlan ? ctx.roadPlan.placements : 99
+      return {
+        keys: [PHASE_RANK[ctx.phase], -road, -left],
+        text: (start) => {
+          const [road0, left0] = [-start[1]!, -start[2]!]
+          const [arch0, arch1] = [left0 - road0, left - road]
+          if (road0 === 0 && road === 0) return `Architect ${arch0} → ${arch1}`
+          return `Road ${road0} → ${road}${arch0 !== arch1 ? ` · Architect +${arch0} → +${arch1}` : ''}`
+        },
+      }
     }
     return { keys: [PHASE_RANK[ctx.phase], -left], text: (start) => `Road ${-start[1]!} → ${left}` }
   }
@@ -114,8 +122,8 @@ function roadEnds(state: TempleState, derived: DerivedTemple, cells: readonly nu
 /** Why no card of the hand moves a Boss Rush forward. */
 function bossStallReasons(state: TempleState, derived: DerivedTemple): string[] {
   const ctx = bossContext(state, derived)
-  // While the Architect is unreached, his way is the one that matters (PROG-1/5).
-  const plan = ctx.keyPlan && ctx.keyPlan.placements > 0 ? ctx.keyPlan : ctx.plan
+  // While the Architect is alive, the road to Atziri comes first (STRAT-BR-6).
+  const plan = ctx.phase === 'get_key' && ctx.roadPlan && ctx.roadPlan.placements > 0 ? ctx.roadPlan : ctx.plan
   const cards = state.cards.map(parseCard)
   const reasons: string[] = []
   if (!plan) reasons.push(`No road can link ${ctx.targetNames.join(' + ')} to the Foyer — check the grid (Temple check).`)

@@ -1,7 +1,7 @@
 import type { Dispatch } from 'react'
 import type { FarmingTarget, TempleState } from '../domain/types'
 import type { Action, Mode, ViewMode } from '../state/store'
-import { DATA_PATCH } from '../domain/catalog'
+import { DATA_PATCH, GAME_VERSION, versionChecked } from '../domain/catalog'
 
 interface Props {
   temple: TempleState
@@ -23,7 +23,7 @@ const TARGETS: Array<[FarmingTarget, string]> = [
 ]
 
 export function Header({ temple, mode, view, canUndo, canRedo, onTemples, onScreenshot, dispatch }: Props) {
-  const mismatch = temple.gameVersion !== DATA_PATCH
+  const mismatch = !versionChecked(temple.gameVersion)
   return (
     <header className="app-header">
       <div className="brand">
@@ -32,8 +32,11 @@ export function Header({ temple, mode, view, canUndo, canRedo, onTemples, onScre
         </span>
         <div>
           <h1>Atziri Temple Assistant</h1>
-          <span className={`patch-badge ${mismatch ? 'bad' : ''}`} title="Version of the knowledge base the rules come from">
-            data {DATA_PATCH}
+          <span
+            className={`patch-badge ${mismatch ? 'bad' : ''}`}
+            title={`Room data from the PoE2 ${DATA_PATCH} game files, compared with the ${GAME_VERSION} game files: the temple did not change (patch notes up to 1.0.0c agree)`}
+          >
+            PoE2 {GAME_VERSION} ✓
           </span>
         </div>
       </div>
