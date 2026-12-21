@@ -1739,3 +1739,290 @@ ul.plain li.risk::marker {
 .toast.info {
   border-color: rgba(90, 160, 224, 0.5);
 }
+
+/* ---------------------------------------------------------------- Boss Rush progress */
+
+.boss-progress {
+  border-color: rgba(212, 168, 87, 0.35);
+  background: linear-gradient(180deg, rgba(212, 168, 87, 0.06), transparent 70%), var(--panel);
+}
+.stepper {
+  list-style: none;
+  margin: 0;
+  padding: 2px 0 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-width: 0;
+}
+/* The line between two steps, drawn from the previous icon to this one. */
+.step + .step::before {
+  content: '';
+  position: absolute;
+  top: 23px;
+  right: calc(50% + 27px);
+  width: calc(100% - 54px);
+  height: 2px;
+  border-radius: 2px;
+  background: var(--border-2);
+}
+.step.done + .step::before {
+  background: linear-gradient(90deg, var(--ok), var(--accent));
+}
+.step-icon {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--bg-2);
+  border: 2px solid var(--border-2);
+}
+.step.current .step-icon {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgba(212, 168, 87, 0.14), 0 0 22px rgba(212, 168, 87, 0.4);
+}
+.step.done .step-icon {
+  border-color: rgba(76, 174, 122, 0.8);
+}
+.step.todo .step-icon .glyph {
+  opacity: 0.4;
+  filter: grayscale(0.7);
+}
+.step-check {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: #0b1a12;
+  background: var(--ok);
+  border: 2px solid var(--panel);
+}
+.step-title {
+  margin-top: 6px;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.step.todo .step-title {
+  color: var(--muted);
+}
+.step-status {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.step.current .step-status {
+  color: #f0d79a;
+  font-weight: 600;
+}
+.step.done .step-status {
+  color: #9fdcb8;
+}
+.step-now {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.step-now p {
+  margin: 0;
+  font-size: 13px;
+}
+.step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---------------------------------------------------------------- whole-hand plan: what goes where */
+
+.hand-plan {
+  border-color: rgba(212, 168, 87, 0.5);
+  box-shadow: 0 0 24px rgba(212, 168, 87, 0.08);
+}
+.hand-plan .chip.on {
+  color: #f0d79a;
+  border-color: rgba(212, 168, 87, 0.6);
+}
+.stall-reasons {
+  margin: 0;
+  font-size: 13px;
+}
+.plan-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.plan-block-head {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.plan-block-head.skip {
+  color: var(--muted);
+}
+.plan-steps li {
+  display: grid;
+  grid-template-columns: 20px 46px 30px minmax(0, 1fr);
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+.plan-steps li:hover {
+  background: rgba(212, 168, 87, 0.08);
+}
+.plan-cell {
+  text-align: center;
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: 0.4px;
+  color: #1a1408;
+  background: linear-gradient(180deg, #e3bd6e, #b8862f);
+  border-radius: 7px;
+  padding: 1px 0;
+}
+.plan-name {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.skip-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.skip-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-2);
+}
+.skip-list .plan-name {
+  white-space: normal;
+}
+.skip-icons {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  opacity: 0.55;
+  filter: grayscale(0.6);
+}
+.card-hint.plan-role {
+  color: #1a1508;
+  background: var(--accent);
+  border-color: #e0bd78;
+  font-weight: 700;
+}
+.card-hint.skip {
+  border-style: dashed;
+  background: var(--bg-2);
+}
+.room-card.planned:not(.selected) {
+  border-color: rgba(212, 168, 87, 0.7);
+}
+.room-card.skipped .room-card-main {
+  opacity: 0.45;
+  filter: grayscale(0.7);
+}
+.next-run {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent-2);
+  border-radius: 10px;
+  background: rgba(212, 168, 87, 0.08);
+}
+.next-run > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* ---------------------------------------------------------------- screenshot update: what changed */
+
+.shot-changes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.shot-changes .keep {
+  flex-basis: 100%;
+}
+.change {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid;
+  white-space: nowrap;
+}
+.change.gone {
+  color: #ff9d9d;
+  border-color: rgba(224, 86, 86, 0.5);
+  background: rgba(224, 86, 86, 0.08);
+}
+.change.added {
+  color: #9fdcb8;
+  border-color: rgba(76, 174, 122, 0.5);
+  background: rgba(76, 174, 122, 0.08);
+}
+.change.changed {
+  color: #b9d8f5;
+  border-color: rgba(90, 160, 224, 0.5);
+  background: rgba(90, 160, 224, 0.08);
+}
+.gone-ring {
+  fill: rgba(224, 86, 86, 0.08);
+  stroke: var(--danger);
+  stroke-width: 2.5;
+  stroke-dasharray: 5 4;
+  pointer-events: none;
+}
+.added-ring,
+.changed-ring {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 2.5;
+  pointer-events: none;
+}
+.changed-ring {
+  stroke: #5aa0e0;
+}
+/* The apply button stays in view however long the dialog gets. */
+.modal.shot-import .transfer {
+  position: sticky;
+  bottom: -18px;
+  z-index: 2;
+  margin: 0 -18px -18px;
+  padding: 10px 18px 16px;
+  background: var(--panel);
+}
+.architect-moved {
+  padding: 8px 12px;
+  border: 1px solid var(--accent-2);
+  border-radius: 10px;
+  background: rgba(212, 168, 87, 0.08);
+}

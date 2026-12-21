@@ -1,5 +1,6 @@
+import type { Point } from '../domain/types'
 import type { HandPlan } from '../optimizer/handPlan'
-import { cardTitle, parseCard } from '../domain/cards'
+import { cardInGameName, parseCard } from '../domain/cards'
 import { cellLabel } from '../domain/coords'
 import { PathIcon, RoomIcon } from './Glyphs'
 
@@ -8,17 +9,38 @@ interface Props {
   diamond: boolean
   onPlace: () => void
   onCancel: () => void
+  /** A step under the mouse: its cell is ringed on the grid. */
+  onHover: (cell: Point | null) => void
 }
 
-function CardBadge({ code, diamond }: { code: string; diamond: boolean }) {
+function CardBadge({ code, diamond, size = 30 }: { code: string; diamond: boolean; size?: number }) {
   const card = parseCard(code)
   if (!card) return null
-  return card.type === 'path' ? <PathIcon exits={card.exits} size={30} diamond={diamond} /> : <RoomIcon roomId={card.roomId} size={30} />
+  return card.type === 'path' ? <PathIcon exits={card.exits} size={size} diamond={diamond} /> : <RoomIcon roomId={card.roomId} size={size} />
 }
 
-/** Preview of the whole hand: numbered steps (also drawn on the grid), the end result, one button to place all. */
-export function HandPlanPanel({ plan, diamond, onPlace, onCancel }: Props) {
+/** Name as on the in-game card; Paths with their exits. */
+export function cardLabel(code: string): string {
+  const card = parseCard(code)
+  if (!card) return code
+  return card.type === 'path' ? `Path ${card.exits.join('·')}` : cardInGameName(card)
+}
+
+/** Preview of the whole hand: what goes where (numbered like on the grid), what to skip and why, one button to place all. */
+export function HandPlanPanel({ plan, diamond, onPlace, onCancel, onHover }: Props) {
   const { stall } = plan
+  // Skipped cards grouped by reason, duplicates counted: "Guardhouse ×2".
+  const groups = new Map<string, string[]>()
+  for (const code of plan.kept) {
+    const why = plan.skipped.find((s) => s.code === code)?.why ?? ''
+    groups.set(why, [...(groups.get(why) ?? []), code])
+  }
+  const names = (codes: string[]) =>
+    [...new Set(codes)].map((c) => {
+      const n = codes.filter((x) => x === c).length
+      return n > 1 ? `${cardLabel(c)} ×${n}` : cardLabel(c)
+    })
+
   return (
     <section className="panel hand-plan">
       <header className="panel-head">
@@ -27,46 +49,58 @@ export function HandPlanPanel({ plan, diamond, onPlace, onCancel }: Props) {
           {plan.result}
         </span>
       </header>
+
       {stall && (
-        <>
-          <ul className="plain">
-            {stall.reasons.map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-          </ul>
-          <p className="muted small">
-            {plan.steps.length > 0
-              ? 'At least one card must be placed to run the temple (CARD-7). Least harm:'
-              : 'Every card’s best cell carries a risk — compare the card hints and take the lesser one (CARD-7).'}
-          </p>
-        </>
+        <ul className="plain stall-reasons">
+          {stall.reasons.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+          {plan.steps.length === 0 && <li>Every card’s best cell carries a risk — one card is still needed to run the temple (CARD-7): take the lesser risk.</li>}
+        </ul>
       )}
+
       {plan.steps.length > 0 && (
-        <ol className="plan-steps">
-          {plan.steps.map((s, i) => {
-            const card = parseCard(s.code)
-            return (
-              <li key={`${s.code}-${i}`}>
+        <div className="plan-block">
+          <div className="plan-block-head place">{stall ? 'Place 1 — least harm' : `Place ${plan.steps.length}`}</div>
+          {stall && <span className="muted small">One card must be placed to run the temple (CARD-7).</span>}
+          <ol className="plan-steps">
+            {plan.steps.map((s, i) => (
+              <li key={`${s.code}-${i}`} onMouseEnter={() => onHover({ x: s.x, y: s.y })} onMouseLeave={() => onHover(null)}>
                 <span className="plan-n">{i + 1}</span>
+                <span className="plan-cell">{cellLabel(s.x, s.y)}</span>
                 <CardBadge code={s.code} diamond={diamond} />
                 <span className="plan-text">
-                  <span>
-                    <b>{cellLabel(s.x, s.y)}</b> · {card ? cardTitle(card) : s.code}
-                  </span>
+                  <span className="plan-name">{cardLabel(s.code)}</span>
                   <span className="muted small">{s.summary}</span>
                 </span>
               </li>
-            )
-          })}
-        </ol>
+            ))}
+          </ol>
+        </div>
       )}
+
       {plan.kept.length > 0 && (
-        <p className="muted small">
-          {stall
-            ? `${plan.steps.length > 0 ? 'The other cards' : 'Unused cards'} burn when you run the temple (CARD-1).`
-            : `Stays in hand: ${plan.kept.map((c) => (parseCard(c) ? cardTitle(parseCard(c)!) : c)).join(', ')} — no cell helps the goal.`}
-        </p>
+        <div className="plan-block skip">
+          <div className="plan-block-head skip">Skip {plan.kept.length} — no useful cell</div>
+          <ul className="skip-list">
+            {[...groups].map(([why, codes]) => (
+              <li key={why}>
+                <span className="skip-icons">
+                  {codes.map((c, i) => (
+                    <CardBadge key={`${c}-${i}`} code={c} diamond={diamond} size={26} />
+                  ))}
+                </span>
+                <span className="plan-text">
+                  <span className="plan-name">{names(codes).join(', ')}</span>
+                  <span className="muted small">{why}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="muted small">Leave them in the hand — unused cards burn when you run the temple (CARD-1).</p>
+        </div>
       )}
+
       <div className="plan-actions">
         {plan.steps.length > 0 && (
           <button className="btn primary" onClick={onPlace}>

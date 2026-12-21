@@ -28,6 +28,12 @@ export interface GridHighlights {
   preview?: Point | null
   /** Empty cells of the planned Boss Rush road. */
   route?: ReadonlySet<string>
+  /** Screenshot update: cells whose tile is gone since the last version. */
+  gone?: ReadonlySet<string>
+  /** Screenshot update: cells with a new tile. */
+  added?: ReadonlySet<string>
+  /** Screenshot update: cells with a different tile than before. */
+  changed?: ReadonlySet<string>
 }
 
 interface Props {
@@ -281,6 +287,9 @@ export function TempleGrid({ temple, derived, view, selectedCell, armed, paintin
                   </g>
                 </g>
               )}
+              {highlights?.gone?.has(key(x, y)) && <rect x={3} y={3} width={CELL - 6} height={CELL - 6} rx={8} className="gone-ring" />}
+              {highlights?.added?.has(key(x, y)) && <rect x={3} y={3} width={CELL - 6} height={CELL - 6} rx={8} className="added-ring" />}
+              {highlights?.changed?.has(key(x, y)) && <rect x={3} y={3} width={CELL - 6} height={CELL - 6} rx={8} className="changed-ring" />}
               {recommended && <rect width={CELL} height={CELL} rx={10} className={`recommend-ring ${highlights?.preview ? 'dim' : ''}`} />}
               {previewed && <rect width={CELL} height={CELL} rx={10} className="preview-ring" />}
             </g>

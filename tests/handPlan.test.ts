@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planHand } from '../src/optimizer/handPlan'
+import { planHand, planRoles } from '../src/optimizer/handPlan'
 import { createInitialState, reducer } from '../src/state/store'
 import { getCell } from '../src/domain/state'
 import type { TempleState } from '../src/domain/types'
@@ -75,5 +75,27 @@ describe('plan the whole hand', { timeout: 30_000 }, () => {
     expect(plan.kept).toHaveLength(5)
     const s1 = reducer(createInitialState(temple), { type: 'card/placeMany', steps: [{ code: step!.code, x: step!.x, y: step!.y }] })
     expect(getCell(s1.temple, step!.x, step!.y).roomId).toBe(step!.code)
+    // Every skipped card says why.
+    const why = new Map(plan.skipped.map((s) => [s.code, s.why]))
+    expect(why.get('path:NE')).toBe('No cell brings the road closer.')
+    expect(why.get('smithy')).toContain('No spot beside the road')
+    expect(plan.kept.every((c) => why.has(c))).toBe(true)
+  })
+
+  it('a Restricted card with no marked tile is skipped with the reason (PLACE-7)', () => {
+    const plan = planHand(withHand(build({ G7: 'architect_chamber' }), ['path:NS', 'currency_vault']))!
+    expect(plan.kept).toEqual(['currency_vault'])
+    expect(plan.skipped).toEqual([{ code: 'currency_vault', why: 'Goes only on tiles the console offers — none are marked (PLACE-7).' }])
+  })
+
+  it('plan roles: each step takes the first unused card of its kind, the rest are skipped', () => {
+    const roles = planRoles(
+      ['garrison', 'path:NS', 'garrison', 'smithy'],
+      [
+        { code: 'path:NS', x: at('E1').x, y: at('E1').y, summary: '' },
+        { code: 'garrison', x: at('D1').x, y: at('D1').y, summary: '' },
+      ],
+    )
+    expect(roles).toEqual([{ n: 2, cell: 'D1' }, { n: 1, cell: 'E1' }, null, null])
   })
 })

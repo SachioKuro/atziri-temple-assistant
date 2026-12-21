@@ -13,7 +13,11 @@ import { getRoom } from '../domain/catalog'
 import { type Screenshot, imageFromTransfer, loadTemplates, screenshotFromBlob } from '../recognition/browser'
 import { CHECK_BELOW, draftTemple } from '../recognition/draft'
 import { forgetLearned, learnedCount, rememberImport } from '../recognition/learned'
+import { architectMove, cellContentName, templeChanges } from '../domain/diff'
 import { TempleGrid } from './TempleGrid'
+
+/** Changes listed by name before the rest is summed up as "+N more". */
+const CHANGES_SHOWN = 10
 
 interface Props {
   blob: Blob | null
@@ -40,7 +44,10 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
   const [useHand, setUseHand] = useState(mode !== 'medallions')
   const [medals, setMedals] = useState<Scan['medallions']>(null)
   const [useMedals, setUseMedals] = useState(mode !== 'cards')
+  const [killed, setKilled] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  // A temple is already entered: the screenshot updates it (e.g. after a run) and keeps progress and settings.
+  const updating = useMemo(() => temple.grid.some((c) => c.kind !== 'empty'), [temple])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -135,6 +142,17 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
   )
   const preview = draft?.result.ok ? draft.result.state : null
   const derived = useMemo(() => (preview ? deriveTemple(preview) : null), [preview])
+  const changes = useMemo(() => (updating && preview ? templeChanges(temple, preview) : null), [updating, temple, preview])
+  const changeKeys = useMemo(
+    () => ({
+      gone: new Set(changes?.gone.map((c) => key(c.x, c.y))),
+      added: new Set(changes?.added.map((c) => key(c.x, c.y))),
+      changed: new Set(changes?.changed.map((c) => key(c.x, c.y))),
+    }),
+    [changes],
+  )
+  // The Architect's Chamber moves after he is killed (GRID-7): ask instead of assuming.
+  const moved = useMemo(() => (updating && preview && !temple.progression.royalAccessUnlocked ? architectMove(temple, preview) : null), [updating, temple, preview])
   const checkKeys = useMemo(() => new Set(result ? result.cells.filter((c) => c.confidence < CHECK_BELOW).map((c) => key(c.x, c.y)) : []), [result])
   const counts = result
     ? { rooms: result.cells.filter((c) => c.kind === 'room').length, paths: result.cells.filter((c) => c.kind === 'path').length }
@@ -144,18 +162,31 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
   // The grid is read only when the board was found or the capture is full-screen 16:9 (default layout).
   const gridAvailable = !!result
   const applyGrid = useGrid && gridAvailable && !!draft?.result.ok
-  const title = mode === 'cards' ? 'Read Room Cards from screenshot' : mode === 'medallions' ? 'Read Medallions from screenshot' : 'Read temple from screenshot'
+  const title =
+    mode === 'cards' ? 'Read Room Cards from screenshot' : mode === 'medallions' ? 'Read Medallions from screenshot' : updating ? 'Update temple from screenshot' : 'Read temple from screenshot'
   const pieces = [takeCards ? 'cards' : '', takeMedals ? 'medallions' : ''].filter(Boolean)
-  const applyLabel = applyGrid ? ['Use temple', ...pieces].join(' + ').replace(/^Use temple$/, 'Use this temple') : pieces.length > 0 ? `Use ${pieces.join(' + ')}` : 'Use'
+  const applyLabel = applyGrid
+    ? [updating ? 'Update temple' : 'Use temple', ...pieces].join(' + ').replace(/^Use temple$/, 'Use this temple')
+    : pieces.length > 0
+      ? `Use ${pieces.join(' + ')}`
+      : 'Use'
+  const changeCount = changes ? changes.gone.length + changes.added.length + changes.changed.length : 0
+  const changeList = changes
+    ? [
+        ...changes.gone.map((c) => ({ c, cls: 'gone', text: `−${c.at} ${cellContentName(c.before)}`, title: 'Built before, empty now' })),
+        ...changes.added.map((c) => ({ c, cls: 'added', text: `+${c.at} ${cellContentName(c.after)}`, title: 'New tile' })),
+        ...changes.changed.map((c) => ({ c, cls: 'changed', text: `${c.at} ${cellContentName(c.before)} → ${cellContentName(c.after)}`, title: 'Another tile now' })),
+      ]
+    : []
 
   const apply = () => {
     if (applyGrid && draft?.result.ok && result) {
       rememberImport(result)
       const extra = [takeCards ? `${handCodes.length} cards` : '', takeMedals ? `${medalCount} medallions` : ''].filter(Boolean).map((p) => ` + ${p}`).join('')
-      const note = draft.check.length
-        ? `Read from screenshot${extra} · check ${draft.check.slice(0, 6).join(', ')}${draft.check.length > 6 ? '…' : ''}`
-        : `Read from screenshot${extra}`
-      dispatch({ type: 'temple/load', temple: draft.result.state, note })
+      const what = updating && changes ? `Temple updated (${changes.gone.length} gone, ${changes.added.length} new)${extra}` : `Read from screenshot${extra}`
+      const note = draft.check.length ? `${what} · check ${draft.check.slice(0, 6).join(', ')}${draft.check.length > 6 ? '…' : ''}` : what
+      const state = draft.result.state
+      dispatch({ type: 'temple/load', temple: moved && killed ? { ...state, progression: { ...state.progression, royalAccessUnlocked: true } } : state, note })
     } else if (takeCards || takeMedals) {
       dispatch({ type: 'pieces/set', cards: takeCards ? handCodes : undefined, medallions: takeMedals ? medalRecord : undefined, note: 'From screenshot' })
     } else return
@@ -242,7 +273,15 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
             </div>
             <div className="shot-preview" hidden={!(useGrid && gridAvailable)}>
               {preview && derived ? (
-                <TempleGrid temple={preview} derived={derived} view={view} selectedCell={null} armed={false} highlights={{ unverified: checkKeys }} onCellClick={() => {}} />
+                <TempleGrid
+                  temple={preview}
+                  derived={derived}
+                  view={view}
+                  selectedCell={null}
+                  armed={false}
+                  highlights={{ unverified: checkKeys, ...changeKeys }}
+                  onCellClick={() => {}}
+                />
               ) : (
                 <p className="muted small">{busy ? 'Reading…' : (draft && !draft.result.ok && draft.result.errors[0]) || ''}</p>
               )}
@@ -279,6 +318,35 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
             )}
             {result && !result.fit && useGrid && !busy && <span className="warn-text small">Board not found automatically — align the grid below.</span>}
           </div>
+        )}
+        {shot && !busy && applyGrid && changes && (
+          <div className="shot-changes" aria-label="Changes against your current temple">
+            {changeCount === 0 ? (
+              <span className="muted small">Same tiles as your current temple.</span>
+            ) : (
+              <>
+                <span className="small strong">Since your last version:</span>
+                {changeList.slice(0, CHANGES_SHOWN).map(({ c, cls, text, title: t }) => (
+                  <span key={c.at} className={`change ${cls}`} title={t}>
+                    {text}
+                  </span>
+                ))}
+                {changeList.length > CHANGES_SHOWN && <span className="muted small">+{changeList.length - CHANGES_SHOWN} more</span>}
+              </>
+            )}
+            <span className="muted small keep">Progress and settings stay.</span>
+          </div>
+        )}
+        {shot && !busy && applyGrid && moved && (
+          <label className="check architect-moved">
+            <input type="checkbox" checked={killed} onChange={(e) => setKilled(e.target.checked)} />
+            <span>
+              <b>
+                The Architect's Chamber moved: {moved.from} → {moved.to}.
+              </b>{' '}
+              It moves after he is killed (GRID-7). Killed him? Tick to mark it — the Royal Access Chamber comes next.
+            </span>
+          </label>
         )}
         {shot && !busy && (
           hand ? (

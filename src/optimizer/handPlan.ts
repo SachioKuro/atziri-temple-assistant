@@ -15,10 +15,18 @@ export interface PlanStep {
   summary: string
 }
 
+export interface SkippedCard {
+  code: string
+  /** Why it has no useful cell once the plan is placed. */
+  why: string
+}
+
 export interface HandPlan {
   steps: PlanStep[]
   /** Cards left in the hand: no cell helps the objective once the plan is placed. */
   kept: string[]
+  /** The same cards with the reason, one entry per kind of card. */
+  skipped: SkippedCard[]
   /** End-state ranking keys (larger is better), see `outcome`. */
   keys: number[]
   /** Human summary of the end state, e.g. "Road 9 → 3" or "+14.5 pts". */
@@ -141,12 +149,46 @@ function leastHarm(state: TempleState, derived: DerivedTemple): PlanStep | null 
   return pick?.step ?? null
 }
 
+/** Why a card has no useful cell in `state` (the temple the plan leaves behind). */
+function skipReason(state: TempleState, code: string): string {
+  const card = parseCard(code)
+  const r = recommendCard(state, code)
+  if (!card || !r) return 'Unknown card.'
+  if (!r.best) {
+    if (card.type === 'restricted') {
+      return state.grid.some((c) => c.kind === 'empty' && c.restrictedSlot) ? 'None of the marked tiles can take it.' : 'Goes only on tiles the console offers — none are marked (PLACE-7).'
+    }
+    return card.type === 'path' ? 'No free cell where an exit faces a Path (PLACE-2).' : 'No free cell next to a Path or a matching room (PLACE-3).'
+  }
+  if (state.objective === 'farming') return 'No cell adds value.'
+  if (card.type === 'path') return r.route?.placements === 0 ? 'The road is complete.' : 'No cell brings the road closer.'
+  if (card.type === 'room') return "No spot beside the road — rooms don't shorten a Boss Rush."
+  return 'Cannot be linked from any marked tile.'
+}
+
+function skippedCards(end: TempleState): SkippedCard[] {
+  return [...new Set(end.cards)].map((code) => ({ code, why: skipReason(end, code) }))
+}
+
+/**
+ * Which hand card each plan step uses (the first unused card with the same code) — the rest are
+ * skipped. `roles[i]` is the step number (1-based) and cell for card i, or null.
+ */
+export function planRoles(cards: readonly string[], steps: readonly PlanStep[]): Array<{ n: number; cell: string } | null> {
+  const roles: Array<{ n: number; cell: string } | null> = cards.map(() => null)
+  steps.forEach((s, k) => {
+    const i = cards.findIndex((c, j) => c === s.code && roles[j] === null)
+    if (i >= 0) roles[i] = { n: k + 1, cell: cellLabel(s.x, s.y) }
+  })
+  return roles
+}
+
 function stalled(state: TempleState): HandPlan {
   const derived = deriveTemple(state)
   const reasons = state.objective === 'boss_rush' ? bossStallReasons(state, derived) : ['No card raises the temple value from any legal cell right now.']
   const step = leastHarm(state, derived)
   const end = step ? place(state, step.code, step.x, step.y) : state
-  return { steps: step ? [step] : [], kept: end.cards, keys: outcome(end).keys, result: 'No progress', stall: { reasons } }
+  return { steps: step ? [step] : [], kept: end.cards, skipped: skippedCards(end), keys: outcome(end).keys, result: 'No progress', stall: { reasons } }
 }
 
 /**
@@ -174,5 +216,5 @@ export function planHand(state: TempleState): HandPlan | null {
       chosen = { ...run, keys: o.keys, text: o.text(start.keys) }
     }
   }
-  return { steps: chosen!.steps, kept: chosen!.end.cards, keys: chosen!.keys, result: chosen!.text }
+  return { steps: chosen!.steps, kept: chosen!.end.cards, skipped: skippedCards(chosen!.end), keys: chosen!.keys, result: chosen!.text }
 }

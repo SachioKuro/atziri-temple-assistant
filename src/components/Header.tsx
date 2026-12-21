@@ -84,7 +84,7 @@ export function Header({ temple, mode, view, canUndo, canRedo, onTemples, onScre
           </button>
         </div>
 
-        <button className="btn" onClick={onScreenshot} title="Read the temple from a Temple Console screenshot (or press Ctrl+V)">
+        <button className="btn" onClick={onScreenshot} title="Read or update the temple from a Temple Console screenshot — after every run too (or press Ctrl+V)">
           Screenshot
         </button>
 

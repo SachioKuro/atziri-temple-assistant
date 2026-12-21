@@ -2,7 +2,7 @@ import type { Dispatch } from 'react'
 import type { Point, TempleState } from '../domain/types'
 import type { Action } from '../state/store'
 import type { DerivedTemple } from '../engine/derive'
-import type { CandidateEval, Recommendation, RoutePreview, Tag } from '../optimizer/types'
+import type { CandidateEval, Recommendation, Tag } from '../optimizer/types'
 import { getRoom, type RoomDef } from '../domain/catalog'
 import { MAX_CARDS, cardForCell, cardInGameName, parseCard } from '../domain/cards'
 import { cellLabel } from '../domain/coords'
@@ -15,10 +15,6 @@ interface Props {
   temple: TempleState
   derived: DerivedTemple
   recommendation: Recommendation | null
-  /** Boss Rush road plan for the current temple. */
-  route?: RoutePreview
-  phase?: string
-  advice: readonly string[]
   shown: CandidateEval | null
   isPreview: boolean
   /** What is being placed: a card from the hand or the room of an Uromoti's Medallion. */
@@ -43,7 +39,7 @@ export function Tags({ tags }: { tags: readonly Tag[] }) {
   )
 }
 
-export function RecommendationPanel({ temple, derived, recommendation: rec, route, phase, advice, shown, isPreview, code, medallion, onPlace, selectedCell, dispatch }: Props) {
+export function RecommendationPanel({ temple, derived, recommendation: rec, shown, isPreview, code, medallion, onPlace, selectedCell, dispatch }: Props) {
   const card = code ? parseCard(code) : null
   const alternatives = rec ? [...(isPreview && rec.best ? [rec.best] : []), ...rec.alternatives, ...rec.unverified].filter((c) => !(shown && c.x === shown.x && c.y === shown.y)) : []
 
@@ -61,19 +57,6 @@ export function RecommendationPanel({ temple, derived, recommendation: rec, rout
       {!card && (
         <div className="empty-state">
           <div className="empty-title">{temple.cards.length > 0 ? 'Pick a card — ★ goes first' : 'Add the cards the console offered'}</div>
-          {route && (
-            <div className="stat-row" title={advice.join('\n')}>
-              {route.toArchitect !== undefined && (
-                <span className="stat">
-                  <b>{route.toArchitect}</b> to the Architect
-                </span>
-              )}
-              <span className="stat">
-                <b>{route.placements}</b> {route.toArchitect !== undefined ? 'in all' : 'to place'}
-              </span>
-              {phase && <span className="muted small">{phase}</span>}
-            </div>
-          )}
         </div>
       )}
 
@@ -83,7 +66,31 @@ export function RecommendationPanel({ temple, derived, recommendation: rec, rout
         </div>
       )}
 
-      {card && rec && !shown && (
+      {card && rec && !shown && card.type === 'restricted' && (
+        <div className="rec weak">
+          {temple.grid.some((c) => c.kind === 'empty' && c.restrictedSlot) ? (
+            <div className="rec-summary">None of the marked tiles can take it</div>
+          ) : (
+            <>
+              <div className="rec-summary">Mark the tiles the console offers</div>
+              <div className="muted small">Restricted rooms go only there (PLACE-7).</div>
+              <div className="rec-actions">
+                <button
+                  className="btn primary small"
+                  onClick={() => {
+                    dispatch({ type: 'ui/mode', mode: 'edit' })
+                    dispatch({ type: 'ui/brush', brush: { kind: 'slot' } })
+                  }}
+                >
+                  ▢ Mark offered tiles
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {card && rec && !shown && card.type !== 'restricted' && (
         <div className="rec weak">
           <div className="rec-summary">No verified cell for this {medallion ? 'room' : 'card'}</div>
           <div className="muted small">{medallion ? 'Keep the medallion for later.' : 'You can keep it unplaced — unused cards are discarded.'}</div>

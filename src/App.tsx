@@ -10,7 +10,7 @@ import { recommendCard, recommendHand, recommendMedallions } from './optimizer/r
 import { medallionCard } from './domain/medallions'
 import { MedallionsPanel } from './components/MedallionsPanel'
 import { MedallionPicker } from './components/MedallionPicker'
-import { PHASE_LABEL, bossContext, routePreview } from './optimizer/bossRush'
+import { bossContext, routePreview } from './optimizer/bossRush'
 import { WarningsPanel } from './components/WarningsPanel'
 import { Header } from './components/Header'
 import { TempleGrid } from './components/TempleGrid'
@@ -21,8 +21,10 @@ import { CellEditor } from './components/CellEditor'
 import { BrushPalette, brushHint } from './components/BrushPalette'
 import { ScreenshotImport } from './components/ScreenshotImport'
 import { HandPlanPanel } from './components/HandPlanPanel'
-import { type HandPlan, planHand } from './optimizer/handPlan'
-import type { TempleState } from './domain/types'
+import { BossProgress } from './components/BossProgress'
+import { type HandPlan, planHand, planRoles } from './optimizer/handPlan'
+import { bossProgress } from './optimizer/progress'
+import type { Point, TempleState } from './domain/types'
 import { imageFromTransfer } from './recognition/browser'
 import { learnFromTemple } from './recognition/learned'
 import { getCell } from './domain/state'
@@ -52,6 +54,9 @@ export default function App() {
   const [handPlan, setHandPlan] = useState<{ temple: TempleState; plan: HandPlan } | null>(null)
   const [planBusy, setPlanBusy] = useState(false)
   const activePlan = handPlan && handPlan.temple === temple && ui.mode === 'plan' ? handPlan.plan : null
+  const [planHover, setPlanHover] = useState<Point | null>(null)
+  const roles = useMemo(() => (activePlan ? planRoles(temple.cards, activePlan.steps) : undefined), [activePlan, temple.cards])
+  const openShot = useCallback(() => setShotImport({ blob: null, mode: 'temple' }), [])
   const planAll = useCallback(() => {
     setPlanBusy(true)
     dispatch({ type: 'ui/selectCard', index: null })
@@ -69,7 +74,12 @@ export default function App() {
     if (!activePlan) return
     if (activePlan.steps.length > 0) dispatch({ type: 'card/placeMany', steps: activePlan.steps.map(({ code, x, y }) => ({ code, x, y })) })
     setHandPlan(null)
+    setPlanHover(null)
   }, [activePlan])
+  const cancelPlan = useCallback(() => {
+    setHandPlan(null)
+    setPlanHover(null)
+  }, [])
 
   // Pasting an image anywhere opens the screenshot import with it (the dialog handles pastes itself once open).
   useEffect(() => {
@@ -134,6 +144,7 @@ export default function App() {
 
   const boss = useMemo(() => (temple.objective === 'boss_rush' ? bossContext(temple, derived) : null), [temple, derived])
   const route = boss ? routePreview(boss) : undefined
+  const progress = useMemo(() => (boss && planning ? bossProgress(temple, boss, derived) : null), [boss, planning, temple, derived])
   const routeKeys = useMemo(() => new Set((route?.emptyCells ?? []).map((i) => `${i % GRID_SIZE},${Math.floor(i / GRID_SIZE)}`)), [route])
   const fromMedallion = ui.selectedCard === null && ui.selectedMedallion !== null
   const rec = useMemo(
@@ -176,7 +187,7 @@ export default function App() {
       if (activePlan && (e.key === 'Enter' || e.key === 'Escape')) {
         e.preventDefault()
         if (e.key === 'Enter') placePlan()
-        else setHandPlan(null)
+        else cancelPlan()
         return
       }
       if (e.key === 'Enter' && shown && selectedCode !== undefined && planning) {
@@ -194,7 +205,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [shown, selectedCode, placeSelected, ui.selectedCell, ui.preview, ui.picker, ui.brush, templesOpen, shotImport, planning, temple, activePlan, placePlan])
+  }, [shown, selectedCode, placeSelected, ui.selectedCell, ui.preview, ui.picker, ui.brush, templesOpen, shotImport, planning, temple, activePlan, placePlan, cancelPlan])
 
   const armed = planning && selectedCode !== undefined
   const painting = !planning && ui.brush !== null
@@ -228,7 +239,7 @@ export default function App() {
         canUndo={history.past.length > 0}
         canRedo={history.future.length > 0}
         onTemples={() => setTemplesOpen(true)}
-        onScreenshot={() => setShotImport({ blob: null, mode: 'temple' })}
+        onScreenshot={openShot}
         dispatch={dispatch}
       />
 
@@ -250,11 +261,6 @@ export default function App() {
                     ? 'Pick a Room Card · click a tile to take it off'
                     : 'Pick a Room Card'}
             </span>
-            {route?.toArchitect !== undefined && planning && (
-              <span className="chip" title="Placements still needed to reach the Architect — he comes first: defeating him gives the Royal Access Chamber card (PROG-1)">
-                Architect <b>{route.toArchitect}</b>
-              </span>
-            )}
             {route && planning && (
               <span className="chip" title={boss?.advice.join('\n')}>
                 Road <b>{route.placements}</b> left
@@ -274,7 +280,7 @@ export default function App() {
                 <span className="muted small">Bring it in first — the advice depends on what is already built.</span>
               </div>
               <div className="callout-actions">
-                <button className="btn primary" onClick={() => setShotImport({ blob: null, mode: 'temple' })} title="Or just press Ctrl+V with a screenshot in the clipboard">
+                <button className="btn primary" onClick={openShot} title="Or just press Ctrl+V with a screenshot in the clipboard">
                   From screenshot
                 </button>
                 <button className="btn" onClick={() => dispatch({ type: 'ui/mode', mode: 'edit' })}>
@@ -296,7 +302,7 @@ export default function App() {
               candidates: legal?.strictKeys,
               unverified: legal?.lenientKeys,
               recommended: rec?.best ? { x: rec.best.x, y: rec.best.y } : null,
-              preview: isPreview && previewed ? { x: previewed.x, y: previewed.y } : null,
+              preview: activePlan ? planHover : isPreview && previewed ? { x: previewed.x, y: previewed.y } : null,
               route: planning ? routeKeys : undefined,
             }}
             onCellClick={onCellClick}
@@ -314,16 +320,20 @@ export default function App() {
             </>
           ) : (
             <>
+              {progress && <BossProgress progress={progress} cards={temple.cards} dispatch={dispatch} />}
               <RoomCards
                 cards={temple.cards}
                 selected={ui.selectedCard}
                 diamond={diamond}
                 hints={hand}
+                roles={roles}
                 onPlanAll={planAll}
                 planBusy={planBusy}
                 onFromScreenshot={readCardsFromScreenshot}
+                onNextRun={built ? openShot : undefined}
                 dispatch={dispatch}
               />
+              {activePlan && <HandPlanPanel plan={activePlan} diamond={diamond} onPlace={placePlan} onCancel={cancelPlan} onHover={setPlanHover} />}
               <MedallionsPanel
                 medallions={temple.medallions}
                 selected={ui.selectedMedallion}
@@ -331,14 +341,10 @@ export default function App() {
                 onFromScreenshot={readMedallionsFromScreenshot}
                 dispatch={dispatch}
               />
-              {activePlan && <HandPlanPanel plan={activePlan} diamond={diamond} onPlace={placePlan} onCancel={() => setHandPlan(null)} />}
               <RecommendationPanel
                 temple={temple}
                 derived={derived}
                 recommendation={rec}
-                route={route}
-                phase={boss ? PHASE_LABEL[boss.phase] : undefined}
-                advice={boss?.advice ?? []}
                 shown={shown}
                 isPreview={isPreview}
                 code={selectedCode}

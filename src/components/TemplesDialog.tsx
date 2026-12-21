@@ -180,6 +180,7 @@ export function TemplesDialog({ temple, onClose, dispatch }: Props) {
             New temple
           </button>
         </div>
+        <p className="muted small">After a run there is no need for a new temple: press Ctrl+V with the new console screenshot — the board updates, progress (Architect, Royal Access) stays.</p>
         {link && <input className="input share-link" readOnly value={link} onFocus={(e) => e.target.select()} aria-label="Share link" />}
         {error && <p className="small bad-text">{error}</p>}
       </div>
