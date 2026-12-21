@@ -2,7 +2,7 @@ import type { Cell, Dir, FarmingTarget, Objective, Point, Progression, TempleSta
 import { TRANSCENDENT_PROGRESS } from '../domain/types'
 import { type Card, MAX_CARDS, cardForCell, cardInGameName, exitsCode, normalizeExits, parseCard } from '../domain/cards'
 import { MAX_MEDALLIONS, addMedallion, medallionCard, medallionTotal, parseMedallion, takeMedallion } from '../domain/medallions'
-import { createEmptyTemple, emptyCell, getCell, kindForRoom, withCell } from '../domain/state'
+import { createEmptyTemple, emptyCell, getCell, kindForRoom, nextCycle, withCell } from '../domain/state'
 import { cellLabel, inGrid } from '../domain/coords'
 import { checkPlacement, placementContext } from '../placement/legality'
 import { applyPlacement } from '../placement/apply'
@@ -75,6 +75,8 @@ export type Action =
   | { type: 'temple/objective'; objective: Objective }
   | { type: 'temple/farmingTarget'; target: FarmingTarget }
   | { type: 'temple/progression'; patch: Partial<Progression> }
+  /** Atziri killed: the Royal Access Chamber burns when you leave (PROG-4) — start over from the Architect. */
+  | { type: 'temple/nextCycle' }
   | { type: 'temple/settings'; gameVersion?: string; templeAreaLevel?: number | null; transcendentProgress?: boolean }
   | { type: 'temple/load'; temple: TempleState; note?: string }
   | { type: 'temple/reset' }
@@ -125,6 +127,7 @@ const UNDOABLE: ReadonlySet<Action['type']> = new Set<Action['type']>([
   'medallion/remove',
   'medallion/place',
   'temple/progression',
+  'temple/nextCycle',
   'temple/load',
   'temple/reset',
 ])
@@ -366,6 +369,13 @@ function coreReducer(state: AppState, action: Exclude<Action, { type: 'history/u
       return setTemple(state, { ...temple, farmingTarget: action.target }, { preview: null })
     case 'temple/progression':
       return setTemple(state, { ...temple, progression: { ...temple.progression, ...action.patch } })
+    case 'temple/nextCycle':
+      return setTemple(state, nextCycle(temple), {
+        selectedCard: null,
+        selectedMedallion: null,
+        preview: null,
+        message: msg('info', 'Atziri killed ✓ — next cycle: kill the Architect for a new Royal Access Chamber · Ctrl+Z to undo'),
+      })
     case 'temple/settings': {
       let next = temple
       if (action.gameVersion !== undefined) next = { ...next, gameVersion: action.gameVersion.trim() || temple.patch }

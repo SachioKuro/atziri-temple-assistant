@@ -1,7 +1,7 @@
 import type { TempleState } from '../domain/types'
 import { cellLabel } from '../domain/coords'
 import type { DerivedTemple } from '../engine/derive'
-import type { BossContext } from './bossRush'
+import { type BossContext, racLinkedAlone } from './bossRush'
 
 /**
  * The Boss Rush progression as four steps the player can follow (STRAT-BR-6, PROG-1..5): build the road
@@ -11,7 +11,7 @@ import type { BossContext } from './bossRush'
 
 export type StepId = 'road' | 'architect' | 'rac' | 'atziri'
 export type StepState = 'done' | 'current' | 'todo'
-export type ProgressAction = 'mark_architect' | 'killed_architect' | 'add_rac' | 'mark_slots' | 'select_rac' | 'rac_completed'
+export type ProgressAction = 'mark_architect' | 'killed_architect' | 'add_rac' | 'mark_slots' | 'select_rac' | 'killed_atziri'
 
 export interface ProgressStep {
   id: StepId
@@ -31,6 +31,9 @@ export interface BossProgress {
 }
 
 export const RAC = 'royal_access_chamber'
+
+/** After the fight: the chamber burns when you leave (PROG-4), the next one comes from the Architect (PROG-1). */
+const KILLED_ATZIRI = { action: 'killed_atziri', label: '✓ Killed her — next cycle', primary: true } as const
 
 const tiles = (n: number) => `${n} tile${n === 1 ? '' : 's'}`
 
@@ -133,16 +136,17 @@ export function bossProgress(state: TempleState, ctx: BossContext, derived: Deri
           n === null
             ? 'No road can link it and Atziri — check the grid (Temple check).'
             : n === 0
-              ? 'All linked — complete the Royal Access Chamber, then fight Atziri (PROG-2/3).'
-              : `Link it${at} and Atziri to the Foyer: ${tiles(n)} more — in the run you fight her: it destabilises when you leave (PROG-4).`,
-        actions: [{ action: 'rac_completed', label: '✓ Completed it', primary: n === 0 }],
+              ? 'All linked — in the run: complete the Royal Access Chamber, then fight Atziri (PROG-2/3).'
+              : `Link it${at} and Atziri: ${tiles(n)} more, in the run you fight her. It is linked last: once linked, it burns when you leave (PROG-4).`,
+        actions: n === 0 ? [KILLED_ATZIRI] : [],
+        ...(racLinkedAlone(state, derived) ? { warn: "It is linked, Atziri is not — link her in this run, or it burns when you leave (PROG-4)." } : {}),
       }
     }
     case 'reach_atziri':
       return {
         steps: [road(true), killed, step('rac', 'Royal Access', 'done', 'completed'), step('atziri', 'Atziri', roadBuilt ? 'current' : 'todo', roadBuilt ? 'fight her' : 'final fight')],
         now: roadBuilt ? "Atziri's Chamber is linked — go fight her." : roadNow,
-        actions: [],
+        actions: [KILLED_ATZIRI],
       }
   }
 }

@@ -27,9 +27,8 @@ export function BossProgress({ progress, cards, dispatch }: Props) {
         dispatch({ type: 'temple/progression', patch: { royalAccessUnlocked: true } })
         dispatch({ type: 'ui/message', message: { kind: 'info', text: 'Architect killed ✓ — next: the Royal Access Chamber · Ctrl+Z to undo' } })
         return
-      case 'rac_completed':
-        dispatch({ type: 'temple/progression', patch: { royalAccessCompleted: true } })
-        dispatch({ type: 'ui/message', message: { kind: 'info', text: 'Royal Access Chamber completed ✓ — only the road to Atziri is left · Ctrl+Z to undo' } })
+      case 'killed_atziri':
+        dispatch({ type: 'temple/nextCycle' })
         return
       case 'add_rac':
         dispatch({ type: 'card/add', code: RAC })
@@ -46,7 +45,7 @@ export function BossProgress({ progress, cards, dispatch }: Props) {
         <h2>Road to Atziri</h2>
         <span
           className="muted small"
-          title="The road to Atziri first, over as many runs as it takes (STRAT-BR-6). Then at least two runs (PROG-5): 1 — link and kill the Architect for the Royal Access Chamber card; 2 — link the chamber, complete it, fight Atziri. With the road kept, a fight every other run."
+          title="The road to Atziri first, over as many runs as it takes (STRAT-BR-6). Then two runs per fight (PROG-5): 1 — link and kill the Architect for the Royal Access Chamber card; 2 — link the chamber and Atziri, complete it, fight her. The chamber burns when you leave (PROG-4), so the cycle repeats: with the road kept, a fight every other run."
         >
           road, then 2 runs
         </span>

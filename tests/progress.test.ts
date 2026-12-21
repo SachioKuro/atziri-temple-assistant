@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bossContext } from '../src/optimizer/bossRush'
-import { bossProgress } from '../src/optimizer/progress'
+import { RAC, bossProgress } from '../src/optimizer/progress'
+import { createInitialState, reducer } from '../src/state/store'
 import { deriveTemple } from '../src/engine/derive'
 import { withCell } from '../src/domain/state'
 import type { TempleState } from '../src/domain/types'
@@ -71,11 +72,30 @@ describe('Boss Rush progress (STRAT-BR-6, PROG-1..5)', () => {
     expect(states(placed)).toEqual(['road:todo', 'architect:done', 'rac:current', 'atziri:todo'])
     expect(p.steps[2]!.status).toMatch(/^link: \d+ tiles$/)
     expect(p.now).toContain('PROG-4')
+    expect(p.actions).toEqual([])
     const done = withCell(placed, { ...placed.grid[idx('B8')]!, completed: true })
     expect(states(done)).toEqual(['road:current', 'architect:done', 'rac:done', 'atziri:todo'])
     expect(progressOf(done).steps[0]!.status).toBe('4 tiles to go')
     const ready = build(fullRoad, done)
     expect(states(ready)).toEqual(['road:done', 'architect:done', 'rac:done', 'atziri:current'])
     expect(progressOf(ready).now).toContain('go fight her')
+    expect(progressOf(ready).actions.map((a) => a.action)).toEqual(['killed_atziri'])
+  })
+
+  it('all linked: the fight, then ✓ Killed her starts the next cycle with the Architect (PROG-4, PROG-1)', () => {
+    const linked = build({ ...fullRoad, D8: 'path:EW', C8: 'path:EW', B8: 'royal_access_chamber', G7: 'architect_chamber' }, unlocked(build({})))
+    const p = progressOf(linked)
+    expect(p.steps[2]!.status).toBe('linked')
+    expect(p.actions).toEqual([{ action: 'killed_atziri', label: '✓ Killed her — next cycle', primary: true }])
+    const s1 = reducer(createInitialState(linked), { type: 'temple/nextCycle' })
+    expect(states(s1.temple)).toEqual(['road:done', 'architect:current', 'rac:todo', 'atziri:todo'])
+    expect(s1.temple.grid.some((c) => c.roomId === RAC)).toBe(false)
+    expect(s1.history.past).toHaveLength(1)
+  })
+
+  it('Royal Access linked while Atziri is not: a warning — it burns when you leave (PROG-4)', () => {
+    const early = build({ ...road, D5: 'path:EW', C5: 'royal_access_chamber' }, unlocked(build({})))
+    expect(progressOf(early).warn).toContain('burns when you leave')
+    expect(progressOf(build({ ...road, C5: 'royal_access_chamber' }, unlocked(build({})))).warn).toBeUndefined()
   })
 })

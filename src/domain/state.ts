@@ -78,6 +78,27 @@ export function syncDerivedFields(state: TempleState): TempleState {
   }
 }
 
+/**
+ * The next Atziri cycle. Once linked, the Royal Access Chamber burns when you leave (PROG-4), so the next
+ * fight needs a new one from another Architect kill (PROG-1): the progression starts over, the chamber
+ * and its card go, and so do the tiles the console offered (a new kill offers new ones, PLACE-7).
+ */
+export function nextCycle(state: TempleState): TempleState {
+  const grid = state.grid.map((c): Cell => {
+    if (c.roomId === 'royal_access_chamber') return emptyCell(c.x, c.y)
+    if (!c.restrictedSlot) return c
+    const next: Cell = { ...c }
+    delete next.restrictedSlot
+    return next
+  })
+  return syncDerivedFields({
+    ...state,
+    grid,
+    cards: state.cards.filter((c) => c !== 'royal_access_chamber'),
+    progression: createEmptyTemple().progression,
+  })
+}
+
 /** Which cell kind a room id belongs to in the schema ("room" for placeable/conversion rooms, "special" otherwise). */
 export function kindForRoom(roomId: string): 'room' | 'special' | null {
   const room = getRoom(roomId)

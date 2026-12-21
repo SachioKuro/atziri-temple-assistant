@@ -3,7 +3,7 @@ import { parseCard } from '../domain/cards'
 import { DIRS, FOYER_ADJACENT, cellIndex, cellLabel, inGrid, step as stepFrom } from '../domain/coords'
 import { applyPlacement } from '../placement/apply'
 import { type DerivedTemple, deriveTemple } from '../engine/derive'
-import { bossContext } from './bossRush'
+import { bossContext, racLinkedAlone } from './bossRush'
 import { templeValue } from './farming'
 import { recommendCard } from './recommend'
 import { type CandidateEval, compareKeys } from './types'
@@ -41,27 +41,29 @@ export interface HandPlan {
 const PHASE_RANK = { no_architect: 0, get_key: 1, place_rac: 2, connect_rac: 3, reach_atziri: 4 } as const
 
 /**
- * Whole-temple comparison of where a plan ends: Boss Rush = phase, then fewer placements left (the road
- * to Atziri first while the Architect is alive, STRAT-BR-6); Farming = temple value.
+ * Whole-temple comparison of where a plan ends: Boss Rush = phase, then no Royal Access Chamber linked
+ * before Atziri (it would burn when you leave, PROG-4), then fewer placements left (the road to Atziri
+ * first while the Architect is alive, STRAT-BR-6); Farming = temple value.
  */
 function outcome(state: TempleState): { keys: number[]; text: (start: number[]) => string } {
   const derived = deriveTemple(state)
   if (state.objective === 'boss_rush') {
     const ctx = bossContext(state, derived)
     const left = ctx.plan ? ctx.plan.placements : 99
+    const safe = racLinkedAlone(state, derived) ? 0 : 1
     if (ctx.phase === 'get_key') {
       const road = ctx.roadPlan ? ctx.roadPlan.placements : 99
       return {
-        keys: [PHASE_RANK[ctx.phase], -road, -left],
+        keys: [PHASE_RANK[ctx.phase], safe, -road, -left],
         text: (start) => {
-          const [road0, left0] = [-start[1]!, -start[2]!]
+          const [road0, left0] = [-start[2]!, -start[3]!]
           const [arch0, arch1] = [left0 - road0, left - road]
           if (road0 === 0 && road === 0) return `Architect ${arch0} → ${arch1}`
           return `Road ${road0} → ${road}${arch0 !== arch1 ? ` · Architect +${arch0} → +${arch1}` : ''}`
         },
       }
     }
-    return { keys: [PHASE_RANK[ctx.phase], -left], text: (start) => `Road ${-start[1]!} → ${left}` }
+    return { keys: [PHASE_RANK[ctx.phase], safe, -left], text: (start) => `Road ${-start[2]!} → ${left}${safe ? '' : ' · Royal Access burns'}` }
   }
   const value = templeValue(state, derived, state.farmingTarget, 'strict').total
   return { keys: [value], text: (start) => `+${(value - start[0]!).toFixed(1)} pts` }
@@ -119,13 +121,26 @@ function roadEnds(state: TempleState, derived: DerivedTemple, cells: readonly nu
   return out
 }
 
+/** A card of the hand that would link the Royal Access Chamber before Atziri, and where (PROG-4). */
+function heldBack(state: TempleState): { code: string; at: string } | null {
+  for (const code of new Set(state.cards)) {
+    const h = recommendCard(state, code)?.heldBack
+    if (h) return { code, at: cellLabel(h.x, h.y) }
+  }
+  return null
+}
+
 /** Why no card of the hand moves a Boss Rush forward. */
 function bossStallReasons(state: TempleState, derived: DerivedTemple): string[] {
   const ctx = bossContext(state, derived)
-  // While the Architect is alive, the road to Atziri comes first (STRAT-BR-6).
-  const plan = ctx.phase === 'get_key' && ctx.roadPlan && ctx.roadPlan.placements > 0 ? ctx.roadPlan : ctx.plan
+  const held = heldBack(state)
+  // While the Architect is alive the road to Atziri comes first (STRAT-BR-6); a held-back Royal Access
+  // Chamber waits for it too (PROG-4).
+  const roadOnly = (ctx.phase === 'get_key' || held !== null) && ctx.roadPlan && ctx.roadPlan.placements > 0
+  const plan = roadOnly ? ctx.roadPlan : ctx.plan
   const cards = state.cards.map(parseCard)
   const reasons: string[] = []
+  if (held) reasons.push(`${held.at} would link the Royal Access Chamber, but not Atziri — it would burn when you leave (PROG-4). Link it in a run that reaches her.`)
   if (!plan) reasons.push(`No road can link ${ctx.targetNames.join(' + ')} to the Foyer — check the grid (Temple check).`)
   else if (plan.placements === 0) reasons.push('The road is complete — Paths add nothing now.')
   else if (cards.some((c) => c?.type === 'path')) {
@@ -169,6 +184,7 @@ function skipReason(state: TempleState, code: string): string {
     return card.type === 'path' ? 'No free cell where an exit faces a Path (PLACE-2).' : 'No free cell next to a Path or a matching room (PLACE-3).'
   }
   if (state.objective === 'farming') return 'No cell adds value.'
+  if (r.heldBack && !r.best.beneficial) return `At ${cellLabel(r.heldBack.x, r.heldBack.y)} it would link the Royal Access Chamber before Atziri — it burns when you leave (PROG-4).`
   if (card.type === 'path') return r.route?.placements === 0 ? 'The road is complete.' : 'No cell brings the road closer.'
   if (card.type === 'room') return "No spot beside the road — rooms don't shorten a Boss Rush."
   return 'Cannot be linked from any marked tile.'

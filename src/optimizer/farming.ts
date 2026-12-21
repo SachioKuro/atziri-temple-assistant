@@ -111,6 +111,9 @@ export function evalFarming(state: TempleState, ctx: FarmContext, card: Card, x:
   const newCell = applied.state.grid[n]!
   const newRoom = getRoom(newCell.roomId)
   const linked = after.reachStrict.has(n)
+  // For the one-line summary: rooms this move upgrades or links, in game terms.
+  const raised: Array<{ text: string; jump: number }> = []
+  const relinked: string[] = []
 
   // Tier and activation changes across the temple, strict world (what is certain).
   for (let i = 0; i < applied.state.grid.length; i++) {
@@ -125,12 +128,14 @@ export function evalFarming(state: TempleState, ctx: FarmContext, card: Card, x:
     if (tb && ta && tb.strict !== ta.strict) {
       effects.push(`${name} at ${where}: tier ${roman(tb.strict)} → ${roman(ta.strict)}${ta.lenient > ta.strict ? ` (up to ${roman(ta.lenient)} if unverified rules hold)` : ''}`)
       tags.push({ text: `${name} ${where} → ${roman(ta.strict)}`, tone: 'good', title: effects[effects.length - 1] })
+      if (ta.strict > tb.strict) raised.push({ text: `${name} ${where} → ${roman(ta.strict)}`, jump: ta.strict - tb.strict })
     } else if (tb && ta && tb.lenient !== ta.lenient) {
       effects.push(`${name} at ${where}: stays tier ${roman(ta.strict)}; tier ${roman(ta.lenient)} only if unverified rules hold`)
     }
     if (!was && now && (c.kind === 'room' || c.kind === 'special')) {
       effects.push(`${name} at ${where} becomes linked to the Foyer (active again)`)
       tags.push({ text: `${name} ${where} linked`, tone: 'good' })
+      relinked.push(`${name} ${where}`)
     }
   }
 
@@ -175,6 +180,14 @@ export function evalFarming(state: TempleState, ctx: FarmContext, card: Card, x:
   if (applied.events.some((e) => e.kind === 'converted')) tags.push({ text: 'Converts a room', tone: 'info', title: effects.join('\n') })
   if (world === 'lenient') tags.push({ text: 'Unverified', tone: 'warn', title: 'Legal only if an unverified rule holds — check in game' })
 
+  // "Enters at II · Armoury E4 → III": the upgrade chain the move builds; points only when nothing else changes.
+  const parts: string[] = []
+  if (newRoom && card.type !== 'path' && linked && ownTier && ownTier.strict > 1) parts.push(`Enters at ${tierText(ownTier)}`)
+  raised.sort((a, b) => b.jump - a.jump)
+  if (raised.length > 0) parts.push(`${raised[0]!.text}${raised.length > 1 ? `, +${raised.length - 1} more` : ''}`)
+  if (relinked.length > 0) parts.push(`links ${relinked[0]}${relinked.length > 1 ? `, +${relinked.length - 1} more` : ''}`)
+  if (parts.length === 0 && card.type === 'path' && expansion > 0 && Math.abs(delta) < 0.05) parts.push(`+${expansion} room spots`)
+
   const weights = PROFILE_WEIGHTS[ctx.target]
   const used = (Object.keys(weights) as ValueCategory[]).filter((c) => weights[c] > 0)
   return {
@@ -182,7 +195,7 @@ export function evalFarming(state: TempleState, ctx: FarmContext, card: Card, x:
     y,
     world,
     keys: card.type === 'restricted' ? [-reach, score, upside] : [score, upside, -Math.abs(x - 4)],
-    summary: Math.abs(score) < 0.05 ? 'No value' : `${fmt(score)} pts`,
+    summary: parts.length > 0 ? parts.join(' · ') : Math.abs(score) < 0.05 ? 'No value' : `${fmt(score)} pts`,
     tags,
     breakdown: [
       { label: 'Own room value', value: fmt(own), priority: 1 },

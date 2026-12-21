@@ -13,7 +13,8 @@ import { getRoom } from '../domain/catalog'
 import { type Screenshot, imageFromTransfer, loadTemplates, screenshotFromBlob } from '../recognition/browser'
 import { CHECK_BELOW, draftTemple } from '../recognition/draft'
 import { forgetLearned, learnedCount, rememberImport } from '../recognition/learned'
-import { architectMove, cellContentName, templeChanges } from '../domain/diff'
+import { architectMove, cellContentName, racSpent, templeChanges } from '../domain/diff'
+import { nextCycle } from '../domain/state'
 import { TempleGrid } from './TempleGrid'
 
 /** Changes listed by name before the rest is summed up as "+N more". */
@@ -45,6 +46,7 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
   const [medals, setMedals] = useState<Scan['medallions']>(null)
   const [useMedals, setUseMedals] = useState(mode !== 'cards')
   const [killed, setKilled] = useState(false)
+  const [newCycle, setNewCycle] = useState(true)
   const fileRef = useRef<HTMLInputElement>(null)
   // A temple is already entered: the screenshot updates it (e.g. after a run) and keeps progress and settings.
   const updating = useMemo(() => temple.grid.some((c) => c.kind !== 'empty'), [temple])
@@ -153,6 +155,8 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
   )
   // The Architect's Chamber moves after he is killed (GRID-7): ask instead of assuming.
   const moved = useMemo(() => (updating && preview && !temple.progression.royalAccessUnlocked ? architectMove(temple, preview) : null), [updating, temple, preview])
+  // Once linked the Royal Access Chamber burns when you leave (PROG-4): gone means the next cycle.
+  const spent = useMemo(() => updating && !!preview && racSpent(temple, preview), [updating, temple, preview])
   const checkKeys = useMemo(() => new Set(result ? result.cells.filter((c) => c.confidence < CHECK_BELOW).map((c) => key(c.x, c.y)) : []), [result])
   const counts = result
     ? { rooms: result.cells.filter((c) => c.kind === 'room').length, paths: result.cells.filter((c) => c.kind === 'path').length }
@@ -183,10 +187,13 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
     if (applyGrid && draft?.result.ok && result) {
       rememberImport(result)
       const extra = [takeCards ? `${handCodes.length} cards` : '', takeMedals ? `${medalCount} medallions` : ''].filter(Boolean).map((p) => ` + ${p}`).join('')
-      const what = updating && changes ? `Temple updated (${changes.gone.length} gone, ${changes.added.length} new)${extra}` : `Read from screenshot${extra}`
+      const cycle = spent && newCycle ? ' · next cycle: the Architect' : ''
+      const what = updating && changes ? `Temple updated (${changes.gone.length} gone, ${changes.added.length} new)${extra}${cycle}` : `Read from screenshot${extra}`
       const note = draft.check.length ? `${what} · check ${draft.check.slice(0, 6).join(', ')}${draft.check.length > 6 ? '…' : ''}` : what
-      const state = draft.result.state
-      dispatch({ type: 'temple/load', temple: moved && killed ? { ...state, progression: { ...state.progression, royalAccessUnlocked: true } } : state, note })
+      let state = draft.result.state
+      if (spent && newCycle) state = nextCycle(state)
+      if (moved && killed) state = { ...state, progression: { ...state.progression, royalAccessUnlocked: true } }
+      dispatch({ type: 'temple/load', temple: state, note })
     } else if (takeCards || takeMedals) {
       dispatch({ type: 'pieces/set', cards: takeCards ? handCodes : undefined, medallions: takeMedals ? medalRecord : undefined, note: 'From screenshot' })
     } else return
@@ -345,6 +352,15 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
                 The Architect's Chamber moved: {moved.from} → {moved.to}.
               </b>{' '}
               It moves after he is killed (GRID-7). Killed him? Tick to mark it — the Royal Access Chamber comes next.
+            </span>
+          </label>
+        )}
+        {shot && !busy && applyGrid && spent && (
+          <label className="check architect-moved">
+            <input type="checkbox" checked={newCycle} onChange={(e) => setNewCycle(e.target.checked)} />
+            <span>
+              <b>The Royal Access Chamber is gone</b> — once linked it burns when you leave (PROG-4). Next cycle: kill the Architect again for a new
+              one.
             </span>
           </label>
         )}

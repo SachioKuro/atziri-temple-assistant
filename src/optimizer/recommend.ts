@@ -5,7 +5,7 @@ import { parseCard } from '../domain/cards'
 import { medallionCard } from '../domain/medallions'
 import { checkPlacement, placementContext } from '../placement/legality'
 import { deriveTemple } from '../engine/derive'
-import { bossContext, evalBossRush, routePreview } from './bossRush'
+import { RAC_EARLY, bossContext, evalBossRush, routePreview } from './bossRush'
 import { evalFarming, farmContext } from './farming'
 import { type CandidateEval, type Confidence, type Recommendation, compareKeys } from './types'
 
@@ -40,6 +40,7 @@ export function recommendCard(state: TempleState, code: string, from: 'hand' | '
   const strict = sortEvals(evals.filter((e) => e.world === 'strict'))
   const lenient = sortEvals(evals.filter((e) => e.world === 'lenient'))
   const best = strict[0] ?? null
+  const heldBack = boss ? strict.find((e) => e.tags.some((t) => t.text === RAC_EARLY)) : undefined
 
   // ---- confidence (architecture §7.3)
   const notes: string[] = []
@@ -82,7 +83,9 @@ export function recommendCard(state: TempleState, code: string, from: 'hand' | '
   const objective = state.objective === 'boss_rush' ? 'Boss Rush' : `Farming (${state.farmingTarget.replace('_', ' ')})`
   const headline = !best
     ? 'No verified legal cell for this card'
-    : `${best.beneficial ? 'Place at' : 'Optional: place at'} ${cellLabel(best.x, best.y)} — ${best.summary}`
+    : best === heldBack
+      ? `Skip it: at ${cellLabel(best.x, best.y)} it would link the Royal Access Chamber before Atziri`
+      : `${best.beneficial ? 'Place at' : 'Optional: place at'} ${cellLabel(best.x, best.y)} — ${best.summary}`
 
   return {
     card: code,
@@ -97,6 +100,7 @@ export function recommendCard(state: TempleState, code: string, from: 'hand' | '
     label: `Best of ${strict.length} verified legal cell(s) for this card under ${objective} scoring. The search covers every cell for this one move; the objective itself is a transparent heuristic, not a guarantee for the whole temple.`,
     advice,
     route: boss ? routePreview(boss) : undefined,
+    ...(heldBack ? { heldBack } : {}),
   }
 }
 

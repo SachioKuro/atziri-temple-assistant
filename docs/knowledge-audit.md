@@ -176,6 +176,7 @@
 | PROG-5 | Минимум 2 храма до Atziri: (1) Architect + получение RAC, (2) соединение RAC и Atziri, бой | S9, S6 | B |
 | PROG-6 | Area level храма зависит от уровня карт, где добыты кристаллы (с 0.5.0) | S3, S6 | B (инфо) |
 | PROG-7 | Повторное убийство Architect при уже имеющемся ключе вызывает лишнюю дестабилизацию | S7 | C (стратегия) |
+| PROG-8 | **Цикл.** Каждый бой с Atziri требует новой RAC: подключённая сгорает при выходе (PROG-4; в игровых данных RAC — «Room Destabilises once accessible», S1), а новую даёт только новое убийство Architect (PROG-1, CARD-6). Его комната к этому времени уже переехала (GRID-7). С сохранённой дорогой бой выходит каждый второй забег | PROG-1/4, CARD-6, GRID-7; S9 («almost guarantee the encounter every other Temple run», «Repeat this process»), S6 («rebuild the road, and repeat the cycle») | B |
 
 ### 3.9 Дестабилизация
 

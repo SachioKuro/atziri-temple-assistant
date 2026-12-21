@@ -43,6 +43,15 @@ describe('plan the whole hand', { timeout: 30_000 }, () => {
     expect(Number(plan.result.match(/[\d.]+/)![0])).toBeGreaterThan(0)
   })
 
+  it('Farming: each step says which room it upgrades — the chain is visible (STRAT-F-1)', () => {
+    const base = build({ E1: 'path:NS', E2: 'path:NS', E3: 'path:NESW' })
+    const plan = planHand({ ...withHand(base, ['garrison', 'commander', 'armoury', 'smithy', 'alchemy_lab']), objective: 'farming', farmingTarget: 'balanced' })!
+    const summaries = plan.steps.map((s) => s.summary)
+    expect(summaries).toContain('Armoury E4 → III')
+    expect(summaries).toContain('Enters at II')
+    expect(summaries.some((s) => /^Garrison F4 → III/.test(s))).toBe(true)
+  })
+
   it('an empty hand → no plan', () => {
     expect(planHand(withHand(build({}), []))).toBeNull()
   })
@@ -80,6 +89,24 @@ describe('plan the whole hand', { timeout: 30_000 }, () => {
     expect(why.get('path:NE')).toBe('No cell brings the road closer.')
     expect(why.get('smithy')).toContain('No spot beside the road')
     expect(plan.kept.every((c) => why.has(c))).toBe(true)
+  })
+
+  it('Royal Access is linked last: never in a plan that does not reach Atziri (PROG-4)', () => {
+    // Road E1–E5; the chamber at C5 is one Path (D5) away, Atziri four (E6–E9).
+    const base = build({ E1: 'path:NS', E2: 'path:NS', E3: 'path:NS', E4: 'path:NS', E5: 'path:NS', C5: 'royal_access_chamber' })
+    const short = planHand(withHand(base, ['path:EW', 'path:NS', 'path:NS']))!
+    expect(short.steps.map((s) => `${s.code}@${s.x},${s.y}`)).toEqual([`path:NS@${at('E6').x},${at('E6').y}`, `path:NS@${at('E7').x},${at('E7').y}`])
+    expect(short.result).toBe('Road 5 → 3')
+    expect(short.skipped).toEqual([{ code: 'path:EW', why: 'At D5 it would link the Royal Access Chamber before Atziri — it burns when you leave (PROG-4).' }])
+    // Enough Paths for both: the road to Atziri first, the chamber last.
+    const full = planHand(withHand(base, ['path:EW', 'path:NS', 'path:NS', 'path:NS', 'path:NS']))!
+    expect(full.steps).toHaveLength(5)
+    expect(full.steps[4]!.code).toBe('path:EW')
+    expect(full.result).toBe('Road 5 → 0')
+    // Only the chamber's Path in hand: the plan says why it waits.
+    const stall = planHand(withHand(base, ['path:EW']))!
+    expect(stall.stall!.reasons[0]).toContain('D5 would link the Royal Access Chamber, but not Atziri')
+    expect(stall.stall!.reasons[1]).toContain('E6')
   })
 
   it('a Restricted card with no marked tile is skipped with the reason (PLACE-7)', () => {

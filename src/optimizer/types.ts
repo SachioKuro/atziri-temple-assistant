@@ -64,6 +64,8 @@ export interface Recommendation {
   label: string
   advice: string[]
   route?: RoutePreview
+  /** A cell held back on purpose: it would link the Royal Access Chamber before Atziri (PROG-4). */
+  heldBack?: CandidateEval
 }
 
 export function compareKeys(a: readonly number[], b: readonly number[]): number {

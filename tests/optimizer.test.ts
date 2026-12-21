@@ -57,6 +57,21 @@ describe('Boss Rush (test 15: progression first)', () => {
     expect(d5.tags.map((t) => t.text)).toContain('Architect early')
   })
 
+  it('Royal Access is linked last: a Path that links it before Atziri is held back (PROG-4)', () => {
+    const s = build({ ...column(1, 5), C5: 'royal_access_chamber' })
+    expect(bossContext(s).phase).toBe('connect_rac')
+    const r = recommendCard(s, 'path:EW')!
+    expect(cellOf(r)).not.toEqual(at('D5'))
+    expect(r.best!.beneficial).toBe(false)
+    expect(r.heldBack).toMatchObject({ ...at('D5'), summary: 'Royal Access too early', beneficial: false })
+    expect(r.heldBack!.risks.join(' ')).toContain('burns when you leave')
+    // Atziri linked: now it is the last tile.
+    const r2 = recommendCard(build({ ...column(1, 9), C5: 'royal_access_chamber' }), 'path:EW')!
+    expect(cellOf(r2)).toEqual(at('D5'))
+    expect(r2.best!.beneficial).toBe(true)
+    expect(r2.heldBack).toBeUndefined()
+  })
+
   it('once the road is built, his branch is next', () => {
     const r = recommendCard(build({ ...column(1, 9), A5: 'architect_chamber' }), 'path:NESW')!
     expect(cellOf(r)).toEqual(at('D5'))

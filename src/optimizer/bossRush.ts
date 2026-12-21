@@ -19,6 +19,18 @@ export const PHASE_LABEL: Record<BossPhase, string> = {
   reach_atziri: 'Reach Atziri',
 }
 
+/** Tag of a placement that would link the Royal Access Chamber before Atziri (PROG-4). */
+export const RAC_EARLY = 'Royal Access too early'
+
+/**
+ * The Royal Access Chamber is linked to the Foyer while Atziri's Chamber is not. Once linked it burns when
+ * you leave (PROG-4) before it can open her door (PROG-3), and a new one takes another Architect kill (PROG-1).
+ */
+export function racLinkedAlone(state: TempleState, derived: DerivedTemple): boolean {
+  const i = state.grid.findIndex((c) => c.roomId === 'royal_access_chamber')
+  return i >= 0 && derived.reachStrict.has(i) && !derived.atziri.strict
+}
+
 export interface BossContext {
   base: DerivedTemple
   phase: BossPhase
@@ -50,10 +62,10 @@ export function bossContext(state: TempleState, base: DerivedTemple = deriveTemp
     terminals.push(cellIndex(rac.x, rac.y))
     targetNames.push(`Royal Access Chamber (${cellLabel(rac.x, rac.y)})`)
     advice.push('Link the Royal Access Chamber and Atziri\'s Chamber to the Foyer, complete the chamber, then fight Atziri (PROG-2/3).')
-    advice.push('Accessible Restricted rooms destabilise when you leave — link the chamber in the run you fight Atziri (PROG-4).')
+    advice.push('Once linked, the chamber burns when you leave (PROG-4): it is linked last, in a run that also reaches Atziri.')
   } else if (racDone) {
     phase = 'reach_atziri'
-    advice.push("Atziri's door is open — only the road to her chamber matters now.")
+    advice.push("Atziri's door is open — only the road to her chamber matters now. After the fight the chamber is gone (PROG-4): the next one comes from the Architect.")
   } else if (p.royalAccessUnlocked) {
     phase = 'place_rac'
     advice.push("Place the Royal Access Chamber card on one of the tiles Xipocado's Console offers (mark them as Restricted slots).")
@@ -130,6 +142,9 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
   const before = ctx.plan?.placements ?? Infinity
   const left = plan?.placements ?? Infinity
   const blocks = Number.isFinite(before) && !Number.isFinite(left)
+  // The Royal Access Chamber is linked last, in the run that reaches Atziri: once linked it burns when you leave (PROG-4).
+  const racEarly = !racLinkedAlone(state, ctx.base) && racLinkedAlone(applied.state, after)
+  const harm = blocks || racEarly
   const progress = Number.isFinite(before) && Number.isFinite(left) ? before - left : 0
   // While the Architect is alive the road to Atziri alone ranks before the whole tree: build it first, link
   // and kill him after (STRAT-BR-6) — his death destabilises ~30% (DESTAB-1) and moves his chamber (GRID-7).
@@ -156,11 +171,16 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
 
   if (blocks) risks.push(`Cuts off ${targets}: no route would remain.`)
   if (loop) risks.push('Creates a loop in the temple — Boss Rush guides advise against loops (STRAT-BR-2, community heuristic).')
+  if (racEarly) {
+    risks.push(
+      "Links the Royal Access Chamber while Atziri's Chamber is not linked: it burns when you leave, and a new one takes another Architect kill (PROG-4, PROG-1). Link it last, in the run that reaches Atziri.",
+    )
+  }
 
   if (card.type === 'path') {
     const buildable = plan ? nextBuildable(after, applied.state, plan) : 0
-    keys = roadFirst ? [blocks ? 0 : 1, roadProgress, progress, loop ? 0 : 1, buildable, central] : [blocks ? 0 : 1, progress, loop ? 0 : 1, buildable, central]
-    beneficial = !blocks && (progress > 0 || roadProgress > 0)
+    keys = roadFirst ? [harm ? 0 : 1, roadProgress, progress, loop ? 0 : 1, buildable, central] : [harm ? 0 : 1, progress, loop ? 0 : 1, buildable, central]
+    beneficial = !harm && (progress > 0 || roadProgress > 0)
     ruleRefs.push('PLACE-2', 'CONN-1', 'CONN-9')
     // Only the Architect's branch gets shorter (the road to Atziri stays as it is).
     const branchOnly = roadFirst && roadProgress === 0 && progress > 0
@@ -189,8 +209,9 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
     const roadGrows = roadFirst ? roadProgress > 0 : progress > 0
     if (x === 4 && roadGrows) reasons.push('Stays in the central column E — the straight central road every guide uses (STRAT-BR-1).')
     if (progress === 0 && roadProgress === 0 && buildable > 0) reasons.push(`Leaves ${buildable} road cell(s) ready to be built next turn.`)
-    summary =
-      roadProgress > 0
+    summary = racEarly
+      ? RAC_EARLY
+      : roadProgress > 0
         ? roadLeft === 0
           ? 'Completes the road'
           : `Road ${roadBefore} → ${roadLeft}`
@@ -210,9 +231,9 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
     if (x === 4 && roadGrows) tags.push({ text: 'Column E', tone: 'info', title: 'Central road (STRAT-BR-1)' })
   } else if (card.type === 'room') {
     keys = roadFirst
-      ? [blocks ? 0 : 1, onRoute ? 0 : 1, roadProgress, progress, loop ? 0 : 1, padding, central]
-      : [blocks ? 0 : 1, onRoute ? 0 : 1, progress, loop ? 0 : 1, padding, central]
-    beneficial = !blocks && !onRoute && padding > 0
+      ? [harm ? 0 : 1, onRoute ? 0 : 1, roadProgress, progress, loop ? 0 : 1, padding, central]
+      : [harm ? 0 : 1, onRoute ? 0 : 1, progress, loop ? 0 : 1, padding, central]
+    beneficial = !harm && !onRoute && padding > 0
     ruleRefs.push('PLACE-3', 'CONN-10')
     const room = getRoom(card.roomId)
     if (onRoute) risks.push('Puts a room on the main road — it must be cleared on every run (STRAT-BR-1/4).')
@@ -237,7 +258,7 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
     if (monsterMod) tags.push({ text: 'Tougher monsters', tone: 'warn', title: monsterMod })
   } else {
     // Restricted card: choose the offered tile that is cheapest to keep linked (PLACE-7).
-    keys = [blocks || !plan ? 0 : 1, -(left === Infinity ? 99 : left), central]
+    keys = [blocks || !plan ? 0 : 1, racEarly ? 0 : 1, -(left === Infinity ? 99 : left), central]
     beneficial = !!plan
     ruleRefs.push('PLACE-7')
     if (card.roomId === 'royal_access_chamber') {
@@ -255,6 +276,7 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
   if (n === cellIndex(ATZIRI_ADJACENT.x, ATZIRI_ADJACENT.y) && card.type !== 'path') {
     risks.push("Occupies the cell next to Atziri's Chamber; it will be part of the final road (GRID-6).")
   }
+  if (racEarly) tags.unshift({ text: RAC_EARLY, tone: 'warn', title: 'Once linked it burns when you leave — link it in the run that reaches Atziri (PROG-4)' })
   if (blocks) tags.unshift({ text: 'Cuts the route', tone: 'warn', title: risks[0] })
   if (loop) tags.push({ text: 'Loop', tone: 'warn', title: 'Guides advise against loops (STRAT-BR-2)' })
   if (applied.events.some((e) => e.kind === 'converted')) tags.push({ text: 'Converts a room', tone: 'info', title: effects.join('\n') })
@@ -276,6 +298,7 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
         value: `${before === Infinity ? '—' : before} → ${left === Infinity ? 'blocked' : left}`,
         priority: 1,
       },
+      ...(racEarly ? [{ label: 'Links Royal Access before Atziri', value: 'yes', priority: 1 }] : []),
       ...(card.type === 'room' ? [{ label: 'On the main road', value: onRoute ? 'yes' : 'no', priority: 2 }] : []),
       { label: 'Creates a loop', value: loop ? 'yes' : 'no', priority: card.type === 'room' ? 4 : 3 },
       ...(card.type === 'room' ? [{ label: 'Road cells beside it', value: String(padding), priority: 5 }] : []),

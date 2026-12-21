@@ -48,6 +48,15 @@ export function cellContentName(cell: Cell): string {
   return (cell.roomId && getRoom(cell.roomId)?.name) || 'Room'
 }
 
+/**
+ * The Royal Access Chamber the temple had (on the grid, or completed) is gone: once linked it burns when
+ * you leave (PROG-4), so the next fight needs a new one from the Architect.
+ */
+export function racSpent(before: TempleState, after: TempleState): boolean {
+  const had = before.grid.some((c) => c.roomId === 'royal_access_chamber') || before.progression.royalAccessCompleted || before.progression.atziriUnlocked
+  return had && !after.grid.some((c) => c.roomId === 'royal_access_chamber')
+}
+
 /** The Architect's Chamber now stands on another cell — it moves after he is killed (GRID-7). */
 export function architectMove(before: TempleState, after: TempleState): { from: string; to: string } | null {
   const a = before.grid.find((c) => c.roomId === 'architect_chamber')
