@@ -30,7 +30,7 @@ export interface Cell {
 }
 
 export type Objective = 'boss_rush' | 'farming'
-export type FarmingTarget = 'balanced' | 'currency' | 'lineage_gems' | 'crafting' | 'experience'
+export type FarmingTarget = 'balanced' | 'currency' | 'smithy' | 'lineage_gems' | 'crafting' | 'experience'
 
 export interface Progression {
   royalAccessUnlocked: boolean

@@ -10,7 +10,7 @@ export type ImportResult =
   | { ok: false; errors: string[] }
 
 const OBJECTIVES: readonly Objective[] = ['boss_rush', 'farming']
-const TARGETS: readonly FarmingTarget[] = ['balanced', 'currency', 'lineage_gems', 'crafting', 'experience']
+const TARGETS: readonly FarmingTarget[] = ['balanced', 'currency', 'smithy', 'lineage_gems', 'crafting', 'experience']
 const FLIP: Record<Dir, Dir> = { N: 'S', S: 'N', E: 'E', W: 'W' }
 
 function isObj(v: unknown): v is Record<string, unknown> {

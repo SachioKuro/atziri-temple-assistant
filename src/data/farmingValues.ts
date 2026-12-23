@@ -60,7 +60,7 @@ export const ROOM_VALUES: Readonly<Record<string, RoomValueRow>> = {
 }
 
 /** Weight of each category per farming target. Shown in the UI; ordinal, not prices. */
-export const PROFILE_WEIGHTS: Readonly<Record<FarmingTarget, Record<ValueCategory, number>>> = {
+export const PROFILE_WEIGHTS: Readonly<Record<Exclude<FarmingTarget, 'smithy'>, Record<ValueCategory, number>>> = {
   balanced: { currency: 3, crafting: 2, loot: 2, experience: 1, amplifier: 1, lineage: 2 },
   currency: { currency: 5, crafting: 1, loot: 2, experience: 0, amplifier: 1, lineage: 1 },
   crafting: { currency: 2, crafting: 5, loot: 1, experience: 0, amplifier: 1, lineage: 1 },

@@ -1,3 +1,4 @@
+import { FOYER_PATH_BONUS, SMITHY_SCALE, smithyNeeds, smithyValue } from './smithy'
 import type { FarmingTarget, TempleState } from '../domain/types'
 import { FOYER_ADJACENT, cellIndex, cellLabel, gridNeighbours } from '../domain/coords'
 import { getRoom } from '../domain/catalog'
@@ -24,6 +25,7 @@ interface TempleValue {
  * with diminishing returns from the 4th copy of a room type (DESTAB-5).
  */
 export function templeValue(state: TempleState, derived: DerivedTemple, target: FarmingTarget, world: 'strict' | 'lenient'): TempleValue {
+  if (target === 'smithy') return smithyValue(state, derived, world)
   const weights = PROFILE_WEIGHTS[target]
   const reach = world === 'strict' ? derived.reachStrict : derived.reachLenient
   const groups = new Map<string, Array<{ i: number; tier: number }>>()
@@ -101,6 +103,8 @@ export function evalFarming(state: TempleState, ctx: FarmContext, card: Card, x:
   const neighbours = delta - own
   const upside = Math.max(0, deltaL - delta)
   const expansion = card.type === 'path' ? frontier(applied.state, after) - ctx.frontier : 0
+  const smithy = ctx.target === 'smithy'
+  const firstPath = smithy && card.type === 'path' && x === FOYER_ADJACENT.x && y === FOYER_ADJACENT.y
   const score = delta + EXPANSION_WEIGHT * expansion
 
   const reasons: string[] = []
@@ -160,6 +164,33 @@ export function evalFarming(state: TempleState, ctx: FarmContext, card: Card, x:
     if (card.roomId === 'royal_access_chamber') reasons.push('The Royal Access Chamber has no farming value — it unlocks Atziri (use Boss Rush to plan it).')
     if (!linked) reasons.push('Restricted rooms are one-time loot: link this tile with Paths in the run you want to open it (PROG-4).')
   }
+  if (smithy) {
+    if (firstPath) reasons.push(`Start with a Path at the Foyer to make room for a Dynamo (+${FOYER_PATH_BONUS}).`)
+    if (newCell.kind === 'room' && x === FOYER_ADJACENT.x && y === FOYER_ADJACENT.y)
+      risks.push('A room at the Foyer can block the first Path. Prefer a Path here when available.')
+    if (newCell.roomId === 'smithy' && linked) {
+      const need = smithyNeeds(applied.state, after, n)
+      if (need.tier >= 3) tags.push({ text: 'Infuser tier', tone: 'good' })
+      if (need.tier < after.tierCap && need.workshopSpace) reasons.push('Leaves space beside this Smithy for a Workshop (+2).')
+      if (need.tier < after.tierCap && need.dynamoSpace) reasons.push('A facing Path has a free exit for a Dynamo (+3).')
+    }
+    for (const i of ctx.base.reachStrict) {
+      const room = state.grid[i]
+      if (room?.roomId !== 'smithy' || ctx.base.cells[i]!.tier!.strict >= ctx.base.tierCap) continue
+      const where = cellLabel(room.x, room.y)
+      const before = smithyNeeds(state, ctx.base, i)
+      const next = smithyNeeds(applied.state, after, i)
+      if (before.workshopSpace && !next.workshop && !next.workshopSpace)
+        risks.push(`Uses the last Workshop space beside Smithy ${where}.`)
+      if (before.dynamoSpace && !next.powered && !next.dynamoSpace)
+        risks.push(`Uses the last direct Dynamo slot for Smithy ${where}. Check other power routes.`)
+    }
+    const arch = state.architect && cellIndex(state.architect.x, state.architect.y)
+    if ((arch !== null && after.reachStrict.has(arch) && !ctx.base.reachStrict.has(arch)) || (after.atziri.strict && !ctx.base.atziri.strict))
+      risks.push('This opens a boss route. Skip the fight to limit destabilisation.')
+    if (newCell.roomId && !['smithy', 'golem_works', 'generator', 'armoury'].includes(newCell.roomId) && delta <= 0)
+      reasons.push('No Smithy upgrade or expansion here. Keep useful support spaces open.')
+  }
   if (ctx.target === 'lineage_gems') reasons.push('Regular rooms do not drop Lineage gems (they come from Atziri and the Lineage Gems Vault); general loot is used as a fallback.')
   if (reasons.length === 0) reasons.push('No measurable value change for this card here.')
 
@@ -188,13 +219,15 @@ export function evalFarming(state: TempleState, ctx: FarmContext, card: Card, x:
   if (relinked.length > 0) parts.push(`links ${relinked[0]}${relinked.length > 1 ? `, +${relinked.length - 1} more` : ''}`)
   if (parts.length === 0 && card.type === 'path' && expansion > 0 && Math.abs(delta) < 0.05) parts.push(`+${expansion} room spots`)
 
-  const weights = PROFILE_WEIGHTS[ctx.target]
-  const used = (Object.keys(weights) as ValueCategory[]).filter((c) => weights[c] > 0)
+  const weights = ctx.target === 'smithy' ? null : PROFILE_WEIGHTS[ctx.target]
+  const scale = weights
+    ? (Object.keys(weights) as ValueCategory[]).filter(c => weights[c] > 0).map(c => `${CATEGORY_LABEL[c]} ${weights[c]}`).join(' · ')
+    : SMITHY_SCALE
   return {
     x,
     y,
     world,
-    keys: card.type === 'restricted' ? [-reach, score, upside] : [score, upside, -Math.abs(x - 4)],
+    keys: card.type === 'restricted' && !smithy ? [-reach, score, upside] : [score, upside, -Math.abs(x - 4)],
     summary: parts.length > 0 ? parts.join(' · ') : Math.abs(score) < 0.05 ? 'No value' : `${fmt(score)} pts`,
     tags,
     breakdown: [
@@ -202,7 +235,7 @@ export function evalFarming(state: TempleState, ctx: FarmContext, card: Card, x:
       { label: 'Other rooms (tiers, power, links)', value: fmt(neighbours), priority: 1 },
       ...(card.type === 'path' ? [{ label: `New placeable cells × ${EXPANSION_WEIGHT}`, value: fmt(EXPANSION_WEIGHT * expansion), priority: 1 }] : []),
       { label: 'Possible extra (unverified rules)', value: fmt(upside), priority: 2 },
-      { label: 'Profile weights', value: used.map((c) => `${CATEGORY_LABEL[c]} ${weights[c]}`).join(' · ') },
+      { label: smithy ? 'Smithy tiers' : 'Profile weights', value: scale },
     ],
     reasons,
     effects,

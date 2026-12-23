@@ -1,4 +1,41 @@
-# Atziri Temple Assistant
+# Atziri Temple Assistant · Smithy edition
+
+This fork of [ex3ma1/atziri-temple-assistant](https://github.com/ex3ma1/atziri-temple-assistant) adds **Farming → Smithy**. The upstream hosted version linked below does not include this profile.
+
+## Running the fork
+
+With Node.js 24 and npm installed, run the following commands and open the local address Vite prints.
+
+```sh
+git clone https://github.com/SachioKuro/atziri-temple-assistant.git
+cd atziri-temple-assistant
+npm ci
+npm run dev
+```
+
+## Planning a Smithy farm
+
+1. Paste a full Temple Console screenshot with **Ctrl+V**. Check any uncertain tiles, especially Path exits, and confirm the import.
+2. Select **Farming → Smithy**. Check **Transcendent Progress** only if you have the Atlas notable. Without it, the model caps rooms at III.
+3. Choose **Plan all** to preview card order and projected counts. **III+** includes IV. The numbers count only Smithies linked to the Foyer under strict rules. Expand **Upgrades by room** for missing support.
+4. Follow the proposed placements in game. **Place all** updates only the planner. Room medallions can be selected separately. After using a suggested Quipolatl in game, **Mark used** records the tier and consumes one held medallion in the planner. Ctrl+Z reverses both.
+5. Keep expendable rooms and skip the boss fights during maintenance. Paste a fresh screenshot after each run and check for lost support.
+
+For a quick example, start with a four-way Path, two Bronzeworks, a Workshop, a Dynamo and an Alchemy Lab. The planner can build two tier III Smithies sharing the Workshop and Dynamo. It leaves out the Lab.
+
+### What the scores mean
+
+The whole-hand search compares the number of active tier III+ Smithies first, then tier IV, then setup points. It tries up to two beneficial opening cells per distinct card and chooses subsequent moves greedily. A hand with no beneficial placement uses the existing single-card fallback when safe.
+
+The [Smithy model](src/optimizer/smithy.ts) assigns 8, 20, 80 and 115 points to tiers I–IV. An open Workshop site adds 2 and a free direct Dynamo site adds 3 below the cap. A Workshop with spare adjacent cells gets up to 2 points, an expandable Armoury gets 0.5 and a Path at the Foyer gets 15. The existing engine checks actual power through Path exits, including longer routes. A second Workshop or Generator cannot add another tier of the same kind.
+
+These scores express priorities. They do not predict drops or guarantee a globally optimal layout. Quipolatl at tier IV and Juatalotli protection need confirmation in game. A protection suggestion simulates removing each linked Smithy, Workshop, Generator or Armoury and compares the loss of productive Smithies. It cannot predict which room will break. Verify all placements against the console before spending a medallion.
+
+Run `npm test` and `npm run build` to validate changes. [Smithy tests](tests/smithy.test.ts) cover placement, power, active tiers, shared support, risks, medallions, history and save compatibility.
+
+---
+
+## Original Atziri Temple Assistant
 
 **🌐 Онлайн: https://ex3ma1.github.io/atziri-temple-assistant/** — работает в браузере, ничего ставить не нужно.
 

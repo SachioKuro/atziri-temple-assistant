@@ -21,6 +21,7 @@ import { CellEditor } from './components/CellEditor'
 import { BrushPalette, brushHint } from './components/BrushPalette'
 import { ScreenshotImport } from './components/ScreenshotImport'
 import { HandPlanPanel } from './components/HandPlanPanel'
+import { SmithyProgress } from './components/SmithyProgress'
 import { BossProgress } from './components/BossProgress'
 import { type HandPlan, planHand, planRoles } from './optimizer/handPlan'
 import { bossProgress } from './optimizer/progress'
@@ -33,7 +34,7 @@ import { TemplePanel } from './components/TemplePanel'
 import { TemplesDialog } from './components/TemplesDialog'
 import { decodeShare, shareCodeFromHash } from './persistence/share'
 
-const REPO_URL = 'https://github.com/ex3ma1/atziri-temple-assistant'
+const REPO_URL = 'https://github.com/SachioKuro/atziri-temple-assistant'
 
 function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null
@@ -328,6 +329,9 @@ export default function App() {
             </>
           ) : (
             <>
+              {temple.objective === 'farming' && temple.farmingTarget === 'smithy' && (
+                <SmithyProgress temple={temple} derived={derived} dispatch={dispatch} />
+              )}
               {progress && <BossProgress progress={progress} cards={temple.cards} dispatch={dispatch} />}
               <RoomCards
                 cards={temple.cards}

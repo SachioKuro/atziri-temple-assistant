@@ -2027,3 +2027,37 @@ ul.plain li.risk::marker {
   border-radius: 10px;
   background: rgba(212, 168, 87, 0.08);
 }
+
+.smithy-progress {
+  border-top: 2px solid var(--accent-2);
+}
+.smithy-progress .panel-head {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.smithy-progress .chip {
+  cursor: default;
+}
+.smithy-progress summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.smithy-progress li {
+  padding-top: 4px;
+}
+.smithy-progress li strong {
+  display: inline-block;
+  min-width: 54px;
+  color: var(--accent);
+}
+.smithy-upgrade {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--panel-2);
+  font-size: 13px;
+}

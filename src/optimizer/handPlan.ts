@@ -4,6 +4,7 @@ import { DIRS, FOYER_ADJACENT, cellIndex, cellLabel, inGrid, step as stepFrom } 
 import { applyPlacement } from '../placement/apply'
 import { type DerivedTemple, deriveTemple } from '../engine/derive'
 import { bossContext, racLinkedAlone } from './bossRush'
+import { smithyCounts } from './smithy'
 import { templeValue } from './farming'
 import { recommendCard } from './recommend'
 import { type CandidateEval, compareKeys } from './types'
@@ -66,6 +67,10 @@ function outcome(state: TempleState): { keys: number[]; text: (start: number[]) 
     return { keys: [PHASE_RANK[ctx.phase], safe, -left], text: (start) => `Road ${-start[2]!} → ${left}${safe ? '' : ' · Royal Access burns'}` }
   }
   const value = templeValue(state, derived, state.farmingTarget, 'strict').total
+  if (state.farmingTarget === 'smithy') {
+    const { ready, maxed } = smithyCounts(state, derived)
+    return { keys: [ready, maxed, value], text: start => `III+ ${start[0]} → ${ready} · IV ${start[1]} → ${maxed}` }
+  }
   return { keys: [value], text: (start) => `+${(value - start[0]!).toFixed(1)} pts` }
 }
 
@@ -160,13 +165,14 @@ function bossStallReasons(state: TempleState, derived: DerivedTemple): string[] 
  * priority 4), then hand order.
  */
 function leastHarm(state: TempleState, derived: DerivedTemple): PlanStep | null {
-  const base = templeValue(state, derived, state.farmingTarget, 'strict').total
+  const target = state.objective === 'boss_rush' && state.farmingTarget === 'smithy' ? 'balanced' : state.farmingTarget
+  const base = templeValue(state, derived, target, 'strict').total
   let pick: { step: PlanStep; value: number } | null = null
   for (const code of new Set(state.cards)) {
     const best = recommendCard(state, code)?.best
     if (!best || best.risks.length > 0) continue
     const after = place(state, code, best.x, best.y)
-    const value = templeValue(after, deriveTemple(after), state.farmingTarget, 'strict').total - base
+    const value = templeValue(after, deriveTemple(after), target, 'strict').total - base
     if (!pick || value > pick.value + 1e-9) pick = { step: { code, x: best.x, y: best.y, summary: best.summary }, value }
   }
   return pick?.step ?? null
@@ -183,7 +189,7 @@ function skipReason(state: TempleState, code: string): string {
     }
     return card.type === 'path' ? 'No free cell where an exit faces a Path (PLACE-2).' : 'No free cell next to a Path or a matching room (PLACE-3).'
   }
-  if (state.objective === 'farming') return 'No cell adds value.'
+  if (state.objective === 'farming') return state.farmingTarget === 'smithy' ? 'No useful Smithy placement or support here.' : 'No cell adds value.'
   if (r.heldBack && !r.best.beneficial) return `At ${cellLabel(r.heldBack.x, r.heldBack.y)} it would link the Royal Access Chamber before Atziri — it burns when you leave (PROG-4).`
   if (card.type === 'path') return r.route?.placements === 0 ? 'The road is complete.' : 'No cell brings the road closer.'
   if (card.type === 'room') return "No spot beside the road — rooms don't shorten a Boss Rush."
@@ -226,8 +232,14 @@ export function planHand(state: TempleState): HandPlan | null {
   if (state.cards.length === 0) return null
   const firsts: PlanStep[] = []
   for (const code of new Set(state.cards)) {
-    const best = recommendCard(state, code)?.best
-    if (best?.beneficial) firsts.push({ code, x: best.x, y: best.y, summary: best.summary })
+    const rec = recommendCard(state, code)
+    if (!rec?.best) continue
+    // A second anchor can leave room to share the Workshop or Dynamo later in this hand.
+    const options = state.objective === 'farming' && state.farmingTarget === 'smithy'
+      ? [rec.best, ...rec.alternatives.slice(0, 1)] : [rec.best]
+    for (const move of options) {
+      if (move.beneficial) firsts.push({ code, x: move.x, y: move.y, summary: move.summary })
+    }
   }
   if (firsts.length === 0) return stalled(state)
   const start = outcome(state)

@@ -1,3 +1,5 @@
+import { deriveTemple } from '../engine/derive'
+import { upgradeHint } from '../optimizer/smithy'
 import type { Cell, Dir, FarmingTarget, Objective, Point, Progression, TempleState } from '../domain/types'
 import { TRANSCENDENT_PROGRESS } from '../domain/types'
 import { type Card, MAX_CARDS, cardForCell, cardInGameName, exitsCode, normalizeExits, parseCard } from '../domain/cards'
@@ -70,6 +72,7 @@ export type Action =
   | { type: 'card/placeMany'; steps: Array<{ code: string; x: number; y: number }> }
   | { type: 'medallion/add'; key: string }
   | { type: 'medallion/remove'; key: string }
+  | { type: 'medallion/upgradeSmithy'; index: number }
   /** Uromoti's Medallion: places its room like a Room Card (MED-1) and is used up. */
   | { type: 'medallion/place'; key: string; x: number; y: number }
   | { type: 'temple/objective'; objective: Objective }
@@ -126,6 +129,7 @@ const UNDOABLE: ReadonlySet<Action['type']> = new Set<Action['type']>([
   'medallion/add',
   'medallion/remove',
   'medallion/place',
+  'medallion/upgradeSmithy',
   'temple/progression',
   'temple/nextCycle',
   'temple/load',
@@ -319,6 +323,16 @@ function coreReducer(state: AppState, action: Exclude<Action, { type: 'history/u
       const card = code === undefined ? null : parseCard(code)
       if (!card || !inGrid(action.x, action.y)) return state
       return place(state, { ...temple, cards: temple.cards.filter((_, i) => i !== action.index) }, card, action.x, action.y, 'Placed', action.confirm === true)
+    }
+    case 'medallion/upgradeSmithy': {
+      if (temple.objective !== 'farming' || temple.farmingTarget !== 'smithy') return state
+      const hint = upgradeHint(temple, deriveTemple(temple))
+      if (!hint || action.index !== hint.index) return state
+      const cell = temple.grid[hint.index]!
+      const next = withCell(temple, { ...cell, medallion: 'quipolatl' })
+      return setTemple(state, { ...next, medallions: takeMedallion(temple.medallions, 'quipolatl') }, {
+        preview: null, message: msg('info', `Recorded Quipolatl at ${cellLabel(cell.x, cell.y)} · Ctrl+Z to undo`),
+      })
     }
     case 'medallion/place': {
       const code = (temple.medallions[action.key] ?? 0) > 0 ? medallionCard(action.key) : null

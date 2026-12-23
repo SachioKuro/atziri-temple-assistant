@@ -17,6 +17,7 @@ interface Props {
 const TARGETS: Array<[FarmingTarget, string]> = [
   ['balanced', 'Balanced'],
   ['currency', 'Currency'],
+  ['smithy', 'Smithy'],
   ['lineage_gems', 'Lineage Gems'],
   ['crafting', 'Crafting'],
   ['experience', 'Experience'],
