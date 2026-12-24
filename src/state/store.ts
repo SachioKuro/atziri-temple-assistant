@@ -388,7 +388,7 @@ function coreReducer(state: AppState, action: Exclude<Action, { type: 'history/u
         selectedCard: null,
         selectedMedallion: null,
         preview: null,
-        message: msg('info', 'Atziri killed ✓ — next cycle: kill the Architect for a new Royal Access Chamber · Ctrl+Z to undo'),
+        message: msg('info', 'New cycle ✓ — update the grid after leaving the temple · Ctrl+Z to undo'),
       })
     case 'temple/settings': {
       let next = temple

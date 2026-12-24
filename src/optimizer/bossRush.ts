@@ -66,7 +66,7 @@ export function bossContext(state: TempleState, base: DerivedTemple = deriveTemp
   } else if (racDone) {
     phase = 'reach_atziri'
     advice.push("Atziri's door is open — only the road to her chamber matters now. After the fight the chamber is gone (PROG-4): the next one comes from the Architect.")
-  } else if (p.royalAccessUnlocked) {
+  } else if (p.royalAccessUnlocked || state.cards.includes('royal_access_chamber')) {
     phase = 'place_rac'
     advice.push("Place the Royal Access Chamber card on one of the tiles Xipocado's Console offers (mark them as Restricted slots).")
   } else if (arch) {
@@ -74,7 +74,7 @@ export function bossContext(state: TempleState, base: DerivedTemple = deriveTemp
     terminals.push(cellIndex(arch.x, arch.y))
     targetNames.push(`Architect's Chamber (${cellLabel(arch.x, arch.y)})`)
     advice.push(
-      'Build the road to Atziri first, then link the Architect and kill him — sooner only if he stands on the road. His death destabilises ~30% of the temple instead of ~10% and moves his chamber (STRAT-BR-6, DESTAB-1, GRID-7); he gives the Royal Access Chamber card (PROG-1).',
+      'Build the road to Atziri first unless the Architect stands on the road. Killing him moves his chamber and adds destabilisation (STRAT-BR-6, DESTAB-1, GRID-7).',
     )
     if (state.templeAreaLevel === undefined) advice.push('Set the temple area level: the Royal Access Chamber is only offered at 75+ (CARD-6).')
     else if (state.templeAreaLevel < 75) advice.push(`Temple area level ${state.templeAreaLevel} < 75: the Architect will NOT offer the Royal Access Chamber (CARD-6).`)
@@ -188,16 +188,16 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
     if (roadProgress > 0) {
       reasons.push(
         roadLeft === 0
-          ? 'Completes the road to Atziri — next, link the Architect and kill him for the Royal Access Chamber card (STRAT-BR-6, PROG-1).'
+          ? 'Completes the road to Atziri. Check the link to the Architect for Royal Access (STRAT-BR-6, PROG-1).'
           : `Advances the road to Atziri: placements ${roadBefore} → ${roadLeft}. The road comes before the Architect (STRAT-BR-6).`,
       )
     } else if (branchOnly) {
       reasons.push(
         left === 0
-          ? 'Reaches the Architect — kill him for the Royal Access Chamber card (PROG-1).'
+          ? 'Reaches the Architect. Royal Access requires temple area level 75+ (CARD-6).'
           : `Brings the Architect closer: ${branch(before, roadBefore)} → ${branch(left, roadLeft)} placement(s) beyond the road.`,
       )
-      if (roadBefore > 0) reasons.push('The road to Atziri is not finished — kill him only after it: his death destabilises ~30% of the temple (STRAT-BR-6, DESTAB-1).')
+      if (roadBefore > 0) reasons.push('Finish the road to Atziri first. An early kill adds destabilisation (STRAT-BR-6, DESTAB-1).')
     } else if (progress > 0) {
       reasons.push(`Advances the road: placements still needed ${before} → ${left} (${targets}).`)
     }
@@ -226,7 +226,7 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
             : 'No road progress'
     if (roadProgress > 0 && roadLeft === 0) tags.push({ text: 'Road complete', tone: 'good', title: reasons[0] })
     if (branchOnly && left === 0) tags.push({ text: 'Reaches the Architect', tone: 'good', title: reasons[0] })
-    if (branchOnly && roadBefore > 0) tags.push({ text: 'Architect early', tone: 'info', title: 'The road to Atziri comes first — kill him after it (STRAT-BR-6)' })
+    if (branchOnly && roadBefore > 0) tags.push({ text: 'Architect early', tone: 'info', title: 'Finish the road to Atziri first (STRAT-BR-6)' })
     if (!roadFirst && left === 0 && progress > 0) tags.push({ text: 'Route complete', tone: 'good', title: reasons.find((r) => r.startsWith('Completes')) })
     if (x === 4 && roadGrows) tags.push({ text: 'Column E', tone: 'info', title: 'Central road (STRAT-BR-1)' })
   } else if (card.type === 'room') {

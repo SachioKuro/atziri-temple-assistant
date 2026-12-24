@@ -359,8 +359,7 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
           <label className="check architect-moved">
             <input type="checkbox" checked={newCycle} onChange={(e) => setNewCycle(e.target.checked)} />
             <span>
-              <b>The Royal Access Chamber is gone</b> — once linked it burns when you leave (PROG-4). Next cycle: kill the Architect again for a new
-              one.
+              <b>The Royal Access Chamber is gone.</b> Start a new cycle and check the Architect recommendation for this board.
             </span>
           </label>
         )}

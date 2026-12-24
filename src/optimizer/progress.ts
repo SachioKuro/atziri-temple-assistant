@@ -2,6 +2,7 @@ import type { TempleState } from '../domain/types'
 import { cellLabel } from '../domain/coords'
 import type { DerivedTemple } from '../engine/derive'
 import { type BossContext, racLinkedAlone } from './bossRush'
+import { architectAdvice } from './architect'
 
 /**
  * The Boss Rush progression as four steps the player can follow (STRAT-BR-6, PROG-1..5): build the road
@@ -17,7 +18,7 @@ export interface ProgressStep {
   id: StepId
   title: string
   state: StepState
-  /** Two or three words under the step: "4 tiles to go", "killed". */
+  /** Short status under the step, e.g. "4 tiles to go" or "card earned". */
   status: string
 }
 
@@ -33,7 +34,7 @@ export interface BossProgress {
 export const RAC = 'royal_access_chamber'
 
 /** After the fight: the chamber burns when you leave (PROG-4), the next one comes from the Architect (PROG-1). */
-const KILLED_ATZIRI = { action: 'killed_atziri', label: '✓ Killed her — next cycle', primary: true } as const
+const KILLED_ATZIRI = { action: 'killed_atziri', label: '✓ Killed Atziri and left — next cycle', primary: true } as const
 
 const tiles = (n: number) => `${n} tile${n === 1 ? '' : 's'}`
 
@@ -47,7 +48,7 @@ export function bossProgress(state: TempleState, ctx: BossContext, derived: Deri
   const roadBuilt = atziriLinked || r === 0
   const road = (current: boolean) => step('road', 'Road', roadBuilt ? 'done' : current ? 'current' : 'todo', roadBuilt ? 'built' : r === null ? 'cut off' : `${tiles(r)} to go`)
   const roadNow = r === null ? 'No road can reach Atziri — check the grid (Temple check).' : `Build the road to Atziri: ${tiles(r)} to go.`
-  const killed = step('architect', 'Architect', 'done', 'killed')
+  const killed = step('architect', 'Architect', 'done', 'card earned')
   const atziriLater = step('atziri', 'Atziri', 'todo', atziriLinked ? 'linked' : 'final fight')
 
   switch (ctx.phase) {
@@ -59,7 +60,7 @@ export function bossProgress(state: TempleState, ctx: BossContext, derived: Deri
           : `${roadNow} Mark the Architect's Chamber too — the app plans his branch but never guesses where he is (GRID-7).`,
         actions: [
           { action: 'mark_architect', label: 'Mark him on the grid', primary: true },
-          { action: 'killed_architect', label: 'Already killed him', primary: false },
+          { action: 'killed_architect', label: 'Already got Royal Access', primary: false },
         ],
       }
     case 'get_key': {
@@ -69,19 +70,20 @@ export function bossProgress(state: TempleState, ctx: BossContext, derived: Deri
       const extra = all !== null && r !== null ? all - r : null
       const onRoad = ctx.architectOnRoad
       const ready = roadBuilt || onRoad
+      const { verdict } = architectAdvice(state, ctx)
       let now: string
       if (r === null) now = roadNow
       else if (!ready)
-        now = `Build the road to Atziri first: ${tiles(r)} to go. Leave the Architect for later — his death destabilises ~30% of the temple instead of ~10% and moves his chamber (STRAT-BR-6).`
+        now = `Build the road to Atziri first. You need ${tiles(r)} more.`
       else if (k === 0)
         now = roadBuilt
-          ? 'Road built and the way is open — kill him: he gives the Royal Access Chamber card (PROG-1).'
-          : `He stands on the road — kill him on the way (PROG-1), then finish the road: ${tiles(r)} to go.`
+          ? 'The road and the Architect’s chamber are linked to the Foyer.'
+          : `He stands on the road. You need ${tiles(r)} more to reach Atziri.`
       else if (extra === null) now = 'No road can reach the Architect — check the grid (Temple check).'
       else
         now = roadBuilt
-          ? `Road built — now link the Architect: ${tiles(extra)} more, then kill him for the Royal Access Chamber card (PROG-1).`
-          : `He stands on the road to Atziri — build on to him and kill him on the way (PROG-1): ${tiles(r)} to go.`
+          ? `Road built — now link the Architect: ${tiles(extra)} more.`
+          : `He stands on the road to Atziri. Build up to his chamber first. The full road needs ${tiles(r)} more.`
       return {
         steps: [
           road(true),
@@ -95,7 +97,7 @@ export function bossProgress(state: TempleState, ctx: BossContext, derived: Deri
           atziriLater,
         ],
         now,
-        actions: [{ action: 'killed_architect', label: '✓ Killed him', primary: ready && k === 0 }],
+        actions: lowLevel ? [] : [{ action: 'killed_architect', label: '✓ Got Royal Access', primary: verdict === 'kill' }],
         ...(lowLevel ? { warn: `Area level ${state.templeAreaLevel} < 75: he won't offer the Royal Access Chamber (CARD-6).` } : {}),
       }
     }

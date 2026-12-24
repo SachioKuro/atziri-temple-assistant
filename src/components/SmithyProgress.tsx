@@ -69,7 +69,7 @@ export function SmithyProgress({ temple, derived, dispatch }: Props) {
       {protect && (
         <div className="small">If Juatalotli works in game, consider {protect.label}. Without this room, the model loses {protect.lost} tier III+ and {protect.lostIV} tier IV Smithies.</div>
       )}
-      <div className="muted small">Keep spare rooms for destabilisation. Skip the Architect and Atziri while maintaining the farm.</div>
+      <div className="muted small">Keep spare rooms for destabilisation and skip Atziri while maintaining the farm.</div>
     </section>
   )
 }

@@ -30,7 +30,7 @@ describe('Boss Rush progress (STRAT-BR-6, PROG-1..5)', () => {
     const early = progressOf(build({ ...road, G7: 'architect_chamber' }))
     expect(early.steps.map((s) => `${s.id}:${s.state}:${s.status}`)).toEqual(['road:current:4 tiles to go', 'architect:todo:+1 tile', 'rac:todo:his reward', 'atziri:todo:final fight'])
     expect(early.now).toContain('road to Atziri first')
-    expect(early.actions).toEqual([{ action: 'killed_architect', label: '✓ Killed him', primary: false }])
+    expect(early.actions).toEqual([{ action: 'killed_architect', label: '✓ Got Royal Access', primary: false }])
     // Linked to him already, but the road is unfinished: still not the time to kill him.
     const linked = progressOf(build({ ...road, E6: 'path:NS', E7: 'path:NESW', F7: 'path:EW', G7: 'architect_chamber' }))
     expect(linked.steps[1]!.status).toBe('way open')
@@ -39,14 +39,14 @@ describe('Boss Rush progress (STRAT-BR-6, PROG-1..5)', () => {
     const built = progressOf(build({ ...fullRoad, G7: 'architect_chamber' }))
     expect(built.steps.map((s) => `${s.id}:${s.state}`)).toEqual(['road:done', 'architect:current', 'rac:todo', 'atziri:todo'])
     expect(built.now).toContain('link the Architect: 1 tile more')
-    const open = progressOf(build({ ...fullRoad, F7: 'path:EW', G7: 'architect_chamber' }))
-    expect(open.now).toContain('kill him')
+    const open = progressOf({ ...build({ ...fullRoad, F7: 'path:EW', G7: 'architect_chamber' }), templeAreaLevel: 75 })
+    expect(open.now).toContain('linked to the Foyer')
     expect(open.actions[0]!.primary).toBe(true)
   })
 
   it('he stands on the road: kill him on the way', () => {
     // The road runs E6 → his chamber (E7) → E8; going around him would cost more placements.
-    const p = progressOf(build({ ...road, E6: 'path:NS', E7: 'architect_chamber', E8: 'path:NS' }))
+    const p = progressOf({ ...build({ ...road, E6: 'path:NS', E7: 'architect_chamber', E8: 'path:NS' }), templeAreaLevel: 75 })
     expect(p.steps[1]!.status).toBe('way open')
     expect(p.now).toContain('He stands on the road')
     expect(p.actions[0]!.primary).toBe(true)
@@ -82,11 +82,11 @@ describe('Boss Rush progress (STRAT-BR-6, PROG-1..5)', () => {
     expect(progressOf(ready).actions.map((a) => a.action)).toEqual(['killed_atziri'])
   })
 
-  it('all linked: the fight, then ✓ Killed her starts the next cycle with the Architect (PROG-4, PROG-1)', () => {
+  it('all linked: start the next cycle after fighting Atziri and leaving (PROG-4, PROG-1)', () => {
     const linked = build({ ...fullRoad, D8: 'path:EW', C8: 'path:EW', B8: 'royal_access_chamber', G7: 'architect_chamber' }, unlocked(build({})))
     const p = progressOf(linked)
     expect(p.steps[2]!.status).toBe('linked')
-    expect(p.actions).toEqual([{ action: 'killed_atziri', label: '✓ Killed her — next cycle', primary: true }])
+    expect(p.actions).toEqual([{ action: 'killed_atziri', label: '✓ Killed Atziri and left — next cycle', primary: true }])
     const s1 = reducer(createInitialState(linked), { type: 'temple/nextCycle' })
     expect(states(s1.temple)).toEqual(['road:done', 'architect:current', 'rac:todo', 'atziri:todo'])
     expect(s1.temple.grid.some((c) => c.roomId === RAC)).toBe(false)

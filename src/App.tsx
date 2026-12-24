@@ -23,6 +23,7 @@ import { ScreenshotImport } from './components/ScreenshotImport'
 import { HandPlanPanel } from './components/HandPlanPanel'
 import { SmithyProgress } from './components/SmithyProgress'
 import { BossProgress } from './components/BossProgress'
+import { ArchitectCall } from './components/ArchitectCall'
 import { type HandPlan, planHand, planRoles } from './optimizer/handPlan'
 import { bossProgress } from './optimizer/progress'
 import type { Point, TempleState } from './domain/types'
@@ -329,6 +330,7 @@ export default function App() {
             </>
           ) : (
             <>
+              <ArchitectCall temple={temple} boss={boss} preview={activePlan?.architect} />
               {temple.objective === 'farming' && temple.farmingTarget === 'smithy' && (
                 <SmithyProgress temple={temple} derived={derived} dispatch={dispatch} />
               )}

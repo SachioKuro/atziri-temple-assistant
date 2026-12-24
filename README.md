@@ -1,6 +1,14 @@
 # Atziri Temple Assistant · Smithy edition
 
-This fork of [ex3ma1/atziri-temple-assistant](https://github.com/ex3ma1/atziri-temple-assistant) adds **Farming → Smithy**. The upstream hosted version linked below does not include this profile.
+[Open this fork on GitHub Pages](https://sachiokuro.github.io/atziri-temple-assistant/). It adds **Farming → Smithy** and current-run Architect advice to [ex3ma1/atziri-temple-assistant](https://github.com/ex3ma1/atziri-temple-assistant).
+
+## Should I kill the Architect this run?
+
+In **Plan**, the top of the sidebar shows the Architect’s position, a recommendation and the reason. **Plan all** previews any change separately. Applying placements or importing an updated board recalculates the recommendation.
+
+- **Boss Rush** recommends a kill when you still need Royal Access, the Architect is reachable, and the road to Atziri is complete or passes through him. Set **Temple & progression → Temple area level** to confirm the level 75 requirement.
+- **Royal Access already earned** means you should skip him, including on the Atziri run. If the planned route crosses his room, check for a way around him. Start the next cycle only after leaving the temple.
+- **Farming** recommends skipping him to protect your layout from extra destabilisation.
 
 ## Running the fork
 

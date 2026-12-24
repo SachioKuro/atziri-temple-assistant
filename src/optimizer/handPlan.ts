@@ -4,6 +4,7 @@ import { DIRS, FOYER_ADJACENT, cellIndex, cellLabel, inGrid, step as stepFrom } 
 import { applyPlacement } from '../placement/apply'
 import { type DerivedTemple, deriveTemple } from '../engine/derive'
 import { bossContext, racLinkedAlone } from './bossRush'
+import { type ArchitectAdvice, architectAdvice } from './architect'
 import { smithyCounts } from './smithy'
 import { templeValue } from './farming'
 import { recommendCard } from './recommend'
@@ -24,6 +25,8 @@ export interface SkippedCard {
 
 export interface HandPlan {
   steps: PlanStep[]
+  /** Forecast for the preview only. The live advice still uses the committed grid. */
+  architect?: ArchitectAdvice
   /** Cards left in the hand: no cell helps the objective once the plan is placed. */
   kept: string[]
   /** The same cards with the reason, one entry per kind of card. */
@@ -218,7 +221,10 @@ function stalled(state: TempleState): HandPlan {
   const reasons = state.objective === 'boss_rush' ? bossStallReasons(state, derived) : ['No card raises the temple value from any legal cell right now.']
   const step = leastHarm(state, derived)
   const end = step ? place(state, step.code, step.x, step.y) : state
-  return { steps: step ? [step] : [], kept: end.cards, skipped: skippedCards(end), keys: outcome(end).keys, result: 'No progress', stall: { reasons } }
+  return {
+    steps: step ? [step] : [], kept: end.cards, skipped: skippedCards(end), keys: outcome(end).keys,
+    result: 'No progress', stall: { reasons }, architect: architectAdvice(end),
+  }
 }
 
 /**
@@ -252,5 +258,6 @@ export function planHand(state: TempleState): HandPlan | null {
       chosen = { ...run, keys: o.keys, text: o.text(start.keys) }
     }
   }
-  return { steps: chosen!.steps, kept: chosen!.end.cards, skipped: skippedCards(chosen!.end), keys: chosen!.keys, result: chosen!.text }
+  const { steps, end, keys, text } = chosen!
+  return { steps, kept: end.cards, skipped: skippedCards(end), keys, result: text, architect: architectAdvice(end) }
 }

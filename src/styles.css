@@ -362,6 +362,35 @@ code {
   flex-direction: column;
   gap: 10px;
 }
+.architect-call {
+  --decision: var(--warn);
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  padding: 10px 12px;
+  border-left: 3px solid var(--decision);
+}
+.architect-call.skip {
+  --decision: #89c5ff;
+}
+.architect-call.kill {
+  --decision: #84dfad;
+}
+.architect-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-bottom: 3px;
+}
+.architect-header b {
+  color: var(--decision);
+}
+.architect-preview {
+  margin-top: 5px;
+  color: var(--accent);
+}
 .panel-head {
   display: flex;
   align-items: center;

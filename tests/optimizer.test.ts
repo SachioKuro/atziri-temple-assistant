@@ -53,7 +53,7 @@ describe('Boss Rush (test 15: progression first)', () => {
     expect(r.route).toMatchObject({ placements: 7, toAtziri: 4 })
     const d5 = r.alternatives.find((a) => a.x === at('D5').x && a.y === at('D5').y)!
     expect(d5.summary).toBe('Architect 3 → 2')
-    expect(d5.reasons.join(' ')).toContain('kill him only after it')
+    expect(d5.reasons.join(' ')).toContain('Finish the road to Atziri first')
     expect(d5.tags.map((t) => t.text)).toContain('Architect early')
   })
 
