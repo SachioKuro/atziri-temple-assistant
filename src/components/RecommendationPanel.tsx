@@ -21,6 +21,7 @@ interface Props {
   code: string | undefined
   /** Set when that is a medallion (placing it uses it up, MED-1). */
   medallion?: boolean
+  medallionFinish?: boolean
   onPlace: (x: number, y: number) => void
   selectedCell: Point | null
   dispatch: Dispatch<Action>
@@ -39,7 +40,7 @@ export function Tags({ tags }: { tags: readonly Tag[] }) {
   )
 }
 
-export function RecommendationPanel({ temple, derived, recommendation: rec, shown, isPreview, code, medallion, onPlace, selectedCell, dispatch }: Props) {
+export function RecommendationPanel({ temple, derived, recommendation: rec, shown, isPreview, code, medallion, medallionFinish, onPlace, selectedCell, dispatch }: Props) {
   const card = code ? parseCard(code) : null
   const alternatives = rec ? [...(isPreview && rec.best ? [rec.best] : []), ...rec.alternatives, ...rec.unverified].filter((c) => !(shown && c.x === shown.x && c.y === shown.y)) : []
 
@@ -56,7 +57,7 @@ export function RecommendationPanel({ temple, derived, recommendation: rec, show
 
       {!card && (
         <div className="empty-state">
-          <div className="empty-title">{temple.cards.length > 0 ? 'Pick a card — ★ goes first' : 'Add the cards the console offered'}</div>
+          <div className="empty-title">{medallionFinish ? 'Check the Uromoti route above before running the temple.' : temple.cards.length > 0 ? 'Pick a card — ★ goes first' : 'Add the cards the console offered'}</div>
         </div>
       )}
 

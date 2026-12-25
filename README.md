@@ -10,6 +10,12 @@ In **Plan**, the top of the sidebar shows the Architect’s position, a recommen
 - **Royal Access already earned** means you should skip him, including on the Atziri run. If the planned route crosses his room, check for a way around him. Start the next cycle only after leaving the temple.
 - **Farming** recommends skipping him to protect your layout from extra destabilisation.
 
+## Finishing a Boss Rush with Uromoti
+
+The planner checks for a final room placement even with **0/6** cards. If a held Uromoti can finish the route, **Road to Atziri** shows the room and tile. Choose one option and check the connection in game before placing it. The Royal Access link from a regular room is based on [player reports](https://www.reddit.com/r/PathOfExile2/comments/1u3wbgs/). The room still needs its own valid placement next to a Path or compatible room.
+
+**Plan all** tries hand cards first and can add one Uromoti as the last step. **Plan with Uromoti** previews that step when the hand is empty. The preview keeps your inventory intact. Confirming updates the planner and **Ctrl+Z** restores the whole plan, including the medallion. The planner saves Uromoti when a card can finish the route or when the room would only add padding.
+
 ## Running the fork
 
 With Node.js 24 and npm installed, run the following commands and open the local address Vite prints.

@@ -8,6 +8,7 @@ import { createEmptyTemple, emptyCell, getCell, kindForRoom, nextCycle, withCell
 import { cellLabel, inGrid } from '../domain/coords'
 import { checkPlacement, placementContext } from '../placement/legality'
 import { applyPlacement } from '../placement/apply'
+import { type PlacementPiece, spendPiece } from '../placement/pieces'
 
 export type Mode = 'plan' | 'edit'
 export type ViewMode = 'diamond' | 'square'
@@ -69,7 +70,7 @@ export type Action =
   | { type: 'pieces/set'; cards?: string[]; medallions?: Record<string, number>; note?: string }
   | { type: 'card/place'; index: number; x: number; y: number; confirm?: boolean }
   /** A whole planned hand in one go — one history entry, so one Ctrl+Z undoes it. */
-  | { type: 'card/placeMany'; steps: Array<{ code: string; x: number; y: number }> }
+  | { type: 'card/placeMany'; steps: PlacementPiece[] }
   | { type: 'medallion/add'; key: string }
   | { type: 'medallion/remove'; key: string }
   | { type: 'medallion/upgradeSmithy'; index: number }
@@ -359,12 +360,12 @@ function coreReducer(state: AppState, action: Exclude<Action, { type: 'history/u
       let next = temple
       const placed: string[] = []
       for (const step of action.steps) {
-        const index = next.cards.indexOf(step.code)
+        const rest = spendPiece(next, step)
         const card = parseCard(step.code)
-        if (index < 0 || !card || !inGrid(step.x, step.y)) break
+        if (!rest || !card || !inGrid(step.x, step.y)) break
         // Each step is checked against the temple as it stands after the previous ones.
         if (!checkPlacement(placementContext(next), card, step.x, step.y).strict.legal) break
-        next = applyPlacement({ ...next, cards: next.cards.filter((_, i) => i !== index) }, card, step.x, step.y).state
+        next = applyPlacement(rest, card, step.x, step.y).state
         placed.push(cellLabel(step.x, step.y))
       }
       if (placed.length === 0) return { ...state, ui: { ...ui, message: msg('error', 'The plan no longer fits this temple — plan again.') } }

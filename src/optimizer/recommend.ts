@@ -111,22 +111,45 @@ export interface HandHint {
   beneficial: boolean
   summary: string
   star: boolean
+  finishesRoute?: boolean
+}
+
+export interface MedallionFinish {
+  medallionKey: string
+  code: string
+  x: number
+  y: number
+  summary: string
 }
 
 export interface MedallionHint {
   cell: string | null
   beneficial: boolean
   summary: string
+  finish?: MedallionFinish
+}
+
+/** Only use a saved item for a known boss objective. Keep it when a card can finish for free. */
+export function medallionFinishes(hints?: ReadonlyMap<string, MedallionHint>, hand: readonly HandHint[] = []): MedallionFinish[] {
+  if (!hints || hand.some(h => h.finishesRoute)) return []
+  return [...hints.values()].flatMap(h => h.finish ? [h.finish] : [])
 }
 
 /** Best move of each kind of Uromoti's Medallion held (placed like a Room Card, MED-1), by medallion key. */
 export function recommendMedallions(state: TempleState): Map<string, MedallionHint> {
   const out = new Map<string, MedallionHint>()
+  if (!Object.keys(state.medallions).some(key => medallionCard(key))) return out
+  const boss = state.objective === 'boss_rush' ? bossContext(state) : null
+  const canFinish = boss && (boss.phase === 'connect_rac' || boss.phase === 'reach_atziri' ||
+    (boss.phase === 'get_key' && (state.templeAreaLevel ?? 0) >= 75))
   for (const key of Object.keys(state.medallions)) {
     const code = medallionCard(key)
-    if (!code) continue
+    if (!code || !(state.medallions[key] > 0)) continue
     const b = recommendCard(state, code, 'medallion')?.best ?? null
-    out.set(key, { cell: b ? cellLabel(b.x, b.y) : null, beneficial: b?.beneficial ?? false, summary: b ? b.summary : 'no verified cell' })
+    const finish = canFinish && b?.finishesRoute && b.beneficial
+      ? { medallionKey: key, code, x: b.x, y: b.y, summary: b.summary }
+      : undefined
+    out.set(key, { cell: b ? cellLabel(b.x, b.y) : null, beneficial: b?.beneficial ?? false, summary: b ? b.summary : 'no verified cell', finish })
   }
   return out
 }
@@ -152,6 +175,7 @@ export function recommendHand(state: TempleState): HandHint[] {
       beneficial: b?.beneficial ?? false,
       summary: b ? b.summary : 'no verified cell',
       star: i === starIndex,
+      finishesRoute: b?.finishesRoute,
     }
   })
 }

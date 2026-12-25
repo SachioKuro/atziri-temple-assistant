@@ -157,7 +157,8 @@ power + edges ──► tiers всех комнат (Synthflesh раньше Fle
 | LB–Commander | нет | нет | CONN-6 |
 | (4,0)–Atziri | любое содержимое, кроме Generator | любое | GRID-6, U11 |
 | Architect–сосед | Path/комната | то же | GRID-8 |
-| Restricted/Treasure Vault–комната | нет | нет | CONN-8 |
+| Royal Access Chamber–обычная комната (кроме Generator и Treasure Vault) | да, проверить в игре | да | CONN-8a |
+| Остальные Restricted/Treasure Vault–комната | нет | нет | CONN-8 |
 
 Достижимость — BFS от Foyer. Статус клетки: `connected` (strict), `uncertain` (только lenient), `disconnected`.
 

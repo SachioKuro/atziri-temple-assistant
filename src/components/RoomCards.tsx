@@ -16,18 +16,21 @@ interface Props {
   onNextRun?: () => void
   /** Plan mode: work out the whole hand at once. */
   onPlanAll?: () => void
+  /** A Boss Rush may finish with a room medallion even after all cards are used. */
+  planWithMedallion?: boolean
   planBusy?: boolean
   /** Opens the screenshot reader for the hand. */
   onFromScreenshot?: () => void
   dispatch: Dispatch<Action>
 }
 
-export function RoomCards({ cards, selected, diamond, hints, roles, onPlanAll, planBusy, onFromScreenshot, onNextRun, dispatch }: Props) {
+export function RoomCards({ cards, selected, diamond, hints, roles, onPlanAll, planWithMedallion, planBusy, onFromScreenshot, onNextRun, dispatch }: Props) {
   const slots = Array.from({ length: MAX_CARDS }, (_, i) => cards[i])
+  const showPlan = !!onPlanAll && (cards.length >= 2 || planWithMedallion)
   // Nothing in the hand helps any more: time to run the temple and bring in the next state.
   const allSkip = !roles && !!hints && cards.length > 0 && hints.length === cards.length && hints.every((h) => !h.beneficial)
   const nextRun =
-    onNextRun && (cards.length === 0 || allSkip) ? (
+    onNextRun && !roles && (cards.length === 0 || allSkip) ? (
       <div className="next-run">
         <div>
           <strong>{cards.length === 0 ? 'Hand placed — run the temple' : cards.length === MAX_CARDS ? 'No card helps right now' : 'Nothing useful left — run the temple'}</strong>
@@ -132,16 +135,16 @@ export function RoomCards({ cards, selected, diamond, hints, roles, onPlanAll, p
         })}
       </div>
       {cards.length > 0 && nextRun}
-      {(onFromScreenshot || (onPlanAll && cards.length >= 2)) && (
+      {(onFromScreenshot || showPlan) && (
         <div className="cards-actions">
           {onFromScreenshot && (
             <button className="btn" onClick={onFromScreenshot} title="Read the cards from a screenshot of the console (full screen or just the card column)">
               From screenshot
             </button>
           )}
-          {onPlanAll && cards.length >= 2 && (
-            <button className="btn plan-all" onClick={onPlanAll} disabled={planBusy} title="Work out where every card goes, preview it, then place them all at once">
-              {planBusy ? 'Planning…' : `▶ Plan all ${cards.length}`}
+          {showPlan && (
+            <button className="btn plan-all" onClick={onPlanAll} disabled={planBusy} title="Preview the plan before placing anything">
+              {planBusy ? 'Planning…' : !cards.length ? '▶ Plan with Uromoti' : cards.length === 1 ? '▶ Plan route' : `▶ Plan all ${cards.length}`}
             </button>
           )}
         </div>

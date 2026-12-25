@@ -2,18 +2,16 @@ import type { TempleState } from '../domain/types'
 import { parseCard } from '../domain/cards'
 import { DIRS, FOYER_ADJACENT, cellIndex, cellLabel, inGrid, step as stepFrom } from '../domain/coords'
 import { applyPlacement } from '../placement/apply'
+import { type PlacementPiece, spendPiece } from '../placement/pieces'
 import { type DerivedTemple, deriveTemple } from '../engine/derive'
 import { bossContext, racLinkedAlone } from './bossRush'
 import { type ArchitectAdvice, architectAdvice } from './architect'
 import { smithyCounts } from './smithy'
 import { templeValue } from './farming'
-import { recommendCard } from './recommend'
+import { medallionFinishes, recommendCard, recommendMedallions } from './recommend'
 import { type CandidateEval, compareKeys } from './types'
 
-export interface PlanStep {
-  code: string
-  x: number
-  y: number
+export interface PlanStep extends PlacementPiece {
   summary: string
 }
 
@@ -49,7 +47,7 @@ const PHASE_RANK = { no_architect: 0, get_key: 1, place_rac: 2, connect_rac: 3, 
  * before Atziri (it would burn when you leave, PROG-4), then fewer placements left (the road to Atziri
  * first while the Architect is alive, STRAT-BR-6); Farming = temple value.
  */
-function outcome(state: TempleState): { keys: number[]; text: (start: number[]) => string } {
+function outcome(state: TempleState): { keys: number[]; roomsOnRoute?: number; text: (start: number[]) => string } {
   const derived = deriveTemple(state)
   if (state.objective === 'boss_rush') {
     const ctx = bossContext(state, derived)
@@ -59,6 +57,7 @@ function outcome(state: TempleState): { keys: number[]; text: (start: number[]) 
       const road = ctx.roadPlan ? ctx.roadPlan.placements : 99
       return {
         keys: [PHASE_RANK[ctx.phase], safe, -road, -left],
+        roomsOnRoute: ctx.plan?.roomsOnRoute,
         text: (start) => {
           const [road0, left0] = [-start[2]!, -start[3]!]
           const [arch0, arch1] = [left0 - road0, left - road]
@@ -67,7 +66,11 @@ function outcome(state: TempleState): { keys: number[]; text: (start: number[]) 
         },
       }
     }
-    return { keys: [PHASE_RANK[ctx.phase], safe, -left], text: (start) => `Road ${-start[2]!} → ${left}${safe ? '' : ' · Royal Access burns'}` }
+    return {
+      keys: [PHASE_RANK[ctx.phase], safe, -left],
+      roomsOnRoute: ctx.plan?.roomsOnRoute,
+      text: (start) => `Road ${-start[2]!} → ${left}${safe ? '' : ' · Royal Access burns'}`,
+    }
   }
   const value = templeValue(state, derived, state.farmingTarget, 'strict').total
   if (state.farmingTarget === 'smithy') {
@@ -77,10 +80,10 @@ function outcome(state: TempleState): { keys: number[]; text: (start: number[]) 
   return { keys: [value], text: (start) => `+${(value - start[0]!).toFixed(1)} pts` }
 }
 
-function place(state: TempleState, code: string, x: number, y: number): TempleState {
-  const card = parseCard(code)!
-  const i = state.cards.indexOf(code)
-  return applyPlacement({ ...state, cards: state.cards.filter((_, k) => k !== i) }, card, x, y).state
+function place(state: TempleState, step: PlacementPiece): TempleState {
+  const rest = spendPiece(state, step)
+  if (!rest) throw new Error('The planned piece is missing from inventory')
+  return applyPlacement(rest, parseCard(step.code)!, step.x, step.y).state
 }
 
 /** The card worth placing next and where (the ★ of the hand), or null when no card helps any more. */
@@ -94,16 +97,27 @@ function bestMove(state: TempleState): { code: string; best: CandidateEval } | n
   return pick
 }
 
-function greedy(state: TempleState, first?: PlanStep): { steps: PlanStep[]; end: TempleState } {
+function greedy(state: TempleState, first?: PlanStep, preferredMedallion?: string | null): { steps: PlanStep[]; end: TempleState } {
   let s = state
   const steps: PlanStep[] = []
   if (first) {
-    s = place(s, first.code, first.x, first.y)
+    s = place(s, first)
     steps.push(first)
   }
   for (let move = bestMove(s); move; move = bestMove(s)) {
-    steps.push({ code: move.code, x: move.best.x, y: move.best.y, summary: move.best.summary })
-    s = place(s, move.code, move.best.x, move.best.y)
+    const step = { code: move.code, x: move.best.x, y: move.best.y, summary: move.best.summary }
+    steps.push(step)
+    s = place(s, step)
+  }
+  // Cards expire. Recompute the final gap after placing them, and only spend a
+  // saved Uromoti if it completes the route. Two alternatives are never stacked.
+  if (s.objective === 'boss_rush') {
+    const options = medallionFinishes(recommendMedallions(s))
+    const finish = options.find(f => f.medallionKey === preferredMedallion) ?? options[0]
+    if (finish) {
+      steps.push(finish)
+      s = place(s, finish)
+    }
   }
   return { steps, end: s }
 }
@@ -158,7 +172,7 @@ function bossStallReasons(state: TempleState, derived: DerivedTemple): string[] 
     else if (ends.length > 1) reasons.push(`The road goes on at ${ends.map((e) => `${e.at} (exit toward ${e.toward.join(' or ')})`).join(' or ')} — none of your Paths fits.`)
     else reasons.push('None of your Paths fits a cell next to the built road.')
   }
-  if (cards.some((c) => c?.type === 'room')) reasons.push("Rooms don't shorten a Boss Rush.")
+  if (cards.some((c) => c?.type === 'room')) reasons.push('No room in this hand can finish the route safely.')
   return reasons
 }
 
@@ -174,7 +188,7 @@ function leastHarm(state: TempleState, derived: DerivedTemple): PlanStep | null 
   for (const code of new Set(state.cards)) {
     const best = recommendCard(state, code)?.best
     if (!best || best.risks.length > 0) continue
-    const after = place(state, code, best.x, best.y)
+    const after = place(state, { code, x: best.x, y: best.y })
     const value = templeValue(after, deriveTemple(after), target, 'strict').total - base
     if (!pick || value > pick.value + 1e-9) pick = { step: { code, x: best.x, y: best.y, summary: best.summary }, value }
   }
@@ -195,7 +209,7 @@ function skipReason(state: TempleState, code: string): string {
   if (state.objective === 'farming') return state.farmingTarget === 'smithy' ? 'No useful Smithy placement or support here.' : 'No cell adds value.'
   if (r.heldBack && !r.best.beneficial) return `At ${cellLabel(r.heldBack.x, r.heldBack.y)} it would link the Royal Access Chamber before Atziri — it burns when you leave (PROG-4).`
   if (card.type === 'path') return r.route?.placements === 0 ? 'The road is complete.' : 'No cell brings the road closer.'
-  if (card.type === 'room') return "No spot beside the road — rooms don't shorten a Boss Rush."
+  if (card.type === 'room') return 'No spot beside the road or safe way to finish the route.'
   return 'Cannot be linked from any marked tile.'
 }
 
@@ -210,6 +224,7 @@ function skippedCards(end: TempleState): SkippedCard[] {
 export function planRoles(cards: readonly string[], steps: readonly PlanStep[]): Array<{ n: number; cell: string } | null> {
   const roles: Array<{ n: number; cell: string } | null> = cards.map(() => null)
   steps.forEach((s, k) => {
+    if (s.medallionKey) return
     const i = cards.findIndex((c, j) => c === s.code && roles[j] === null)
     if (i >= 0) roles[i] = { n: k + 1, cell: cellLabel(s.x, s.y) }
   })
@@ -220,7 +235,7 @@ function stalled(state: TempleState): HandPlan {
   const derived = deriveTemple(state)
   const reasons = state.objective === 'boss_rush' ? bossStallReasons(state, derived) : ['No card raises the temple value from any legal cell right now.']
   const step = leastHarm(state, derived)
-  const end = step ? place(state, step.code, step.x, step.y) : state
+  const end = step ? place(state, step) : state
   return {
     steps: step ? [step] : [], kept: end.cards, skipped: skippedCards(end), keys: outcome(end).keys,
     result: 'No progress', stall: { reasons }, architect: architectAdvice(end),
@@ -232,10 +247,11 @@ function stalled(state: TempleState): HandPlan {
  * (the same choice as step-by-step play), and plans are compared on the temple they leave
  * behind — so a Path that opens a better spot for a room can go first. A heuristic over move
  * orders, not an exhaustive search of every cell combination. When no card helps, the plan says
- * why and offers the least harmful single placement instead. Null only for an empty hand.
+ * why and offers the least harmful single placement instead. An empty hand can still
+ * have a finishing move from a held Uromoti.
  */
-export function planHand(state: TempleState): HandPlan | null {
-  if (state.cards.length === 0) return null
+export function planHand(state: TempleState, preferredMedallion?: string | null): HandPlan | null {
+  if (!state.cards.length && (state.objective !== 'boss_rush' || !Object.keys(state.medallions).length)) return null
   const firsts: PlanStep[] = []
   for (const code of new Set(state.cards)) {
     const rec = recommendCard(state, code)
@@ -247,15 +263,16 @@ export function planHand(state: TempleState): HandPlan | null {
       if (move.beneficial) firsts.push({ code, x: move.x, y: move.y, summary: move.summary })
     }
   }
-  if (firsts.length === 0) return stalled(state)
   const start = outcome(state)
   let chosen: { steps: PlanStep[]; end: TempleState; keys: number[]; text: string } | null = null
-  for (const first of firsts) {
-    const run = greedy(state, first)
+  for (const first of firsts.length ? firsts : [undefined]) {
+    const run = greedy(state, first, preferredMedallion)
+    if (!run.steps.length) return state.cards.length ? stalled(state) : null
     const o = outcome(run.end)
-    // Larger end state wins; on a tie, fewer placements (cards stay available for later).
-    if (!chosen || compareKeys(o.keys, chosen.keys) < 0 || (compareKeys(o.keys, chosen.keys) === 0 && run.steps.length < chosen.steps.length)) {
-      chosen = { ...run, keys: o.keys, text: o.text(start.keys) }
+    // On equal progress, keep saved items first, then prefer Paths to rooms on the route.
+    const keys = [...o.keys, run.steps.some(s => s.medallionKey) ? -1 : 0, -(o.roomsOnRoute ?? 0), -run.steps.length]
+    if (!chosen || compareKeys(keys, chosen.keys) < 0) {
+      chosen = { ...run, keys, text: o.text(start.keys) }
     }
   }
   const { steps, end, keys, text } = chosen!

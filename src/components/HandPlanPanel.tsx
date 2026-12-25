@@ -29,6 +29,7 @@ export function cardLabel(code: string): string {
 /** Preview of the whole hand: what goes where (numbered like on the grid), what to skip and why, one button to place all. */
 export function HandPlanPanel({ plan, diamond, onPlace, onCancel, onHover }: Props) {
   const { stall } = plan
+  const usesMedallion = plan.steps.some(s => s.medallionKey)
   // Skipped cards grouped by reason, duplicates counted: "Guardhouse ×2".
   const groups = new Map<string, string[]>()
   for (const code of plan.kept) {
@@ -44,7 +45,7 @@ export function HandPlanPanel({ plan, diamond, onPlace, onCancel, onHover }: Pro
   return (
     <section className="panel hand-plan">
       <header className="panel-head">
-        <h2>Plan for the hand</h2>
+        <h2>{usesMedallion ? 'Plan with Uromoti' : 'Plan for the hand'}</h2>
         <span className={`chip ${stall ? 'warn' : 'on'}`} title={stall ? 'No card moves the goal forward this turn' : 'Where the temple ends up after the whole plan'}>
           {plan.result}
         </span>
@@ -70,7 +71,7 @@ export function HandPlanPanel({ plan, diamond, onPlace, onCancel, onHover }: Pro
                 <span className="plan-cell">{cellLabel(s.x, s.y)}</span>
                 <CardBadge code={s.code} diamond={diamond} />
                 <span className="plan-text">
-                  <span className="plan-name">{cardLabel(s.code)}</span>
+                  <span className="plan-name">{s.medallionKey && 'Uromoti · '}{cardLabel(s.code)}</span>
                   <span className="muted small">{s.summary}</span>
                 </span>
               </li>
@@ -101,10 +102,11 @@ export function HandPlanPanel({ plan, diamond, onPlace, onCancel, onHover }: Pro
         </div>
       )}
 
+      {usesMedallion && <p className="small warn-text">Check the link in game first. This plan uses one saved Uromoti.</p>}
       <div className="plan-actions">
         {plan.steps.length > 0 && (
           <button className="btn primary" onClick={onPlace}>
-            {stall ? 'Place it' : `Place all ${plan.steps.length}`} <kbd>Enter</kbd>
+            {usesMedallion ? 'Place all · use 1 Uromoti' : stall ? 'Place it' : `Place all ${plan.steps.length}`} <kbd>Enter</kbd>
           </button>
         )}
         <button className="btn" onClick={onCancel}>

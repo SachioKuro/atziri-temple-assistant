@@ -1990,6 +1990,23 @@ ul.plain li.risk::marker {
   flex-direction: column;
   gap: 2px;
 }
+.medallion-route {
+  align-items: stretch;
+}
+.medallion-route strong {
+  color: #f0d79a;
+}
+.medallion-route .btn {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  white-space: normal;
+}
+.medallion-route [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
 
 /* ---------------------------------------------------------------- screenshot update: what changed */
 

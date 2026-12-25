@@ -164,7 +164,12 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
   const effects = applied.events.filter((e) => e.kind !== 'placed').map((e) => e.message)
   const ruleRefs: RuleId[] = []
   const tags: Tag[] = []
-  const uncertain = world === 'lenient' || applied.events.some((e) => e.kind === 'uncertain')
+  const finishesRoute = !harm && before > 0 && left === 0 && world === 'strict' &&
+    after.atziri.strict && terminals.every(t => after.reachStrict.has(t))
+  const finishesRoad = !harm && ctx.phase === 'connect_rac' && !ctx.base.atziri.strict &&
+    after.atziri.strict && progress > 0 && left === 1
+  const royalLink = card.type === 'room' && after.graph.edges.some(e => e.rule === 'CONN-8a' && (e.a === n || e.b === n))
+  const uncertain = world === 'lenient' || royalLink || applied.events.some((e) => e.kind === 'uncertain')
   let keys: number[]
   let summary: string
   let beneficial: boolean
@@ -229,6 +234,28 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
     if (branchOnly && roadBefore > 0) tags.push({ text: 'Architect early', tone: 'info', title: 'Finish the road to Atziri first (STRAT-BR-6)' })
     if (!roadFirst && left === 0 && progress > 0) tags.push({ text: 'Route complete', tone: 'good', title: reasons.find((r) => r.startsWith('Completes')) })
     if (x === 4 && roadGrows) tags.push({ text: 'Column E', tone: 'info', title: 'Central road (STRAT-BR-1)' })
+  } else if (card.type === 'room' && (finishesRoute || finishesRoad)) {
+    // Completing a route this run beats padding. A Path from hand still wins a tie.
+    keys = [1, finishesRoute ? 3 : 2, loop ? 0 : 1, central]
+    beneficial = true
+    ruleRefs.push('PLACE-3', 'CONN-10')
+    if (finishesRoad) {
+      summary = 'Reaches Atziri with one tile left for Royal Access'
+    } else if (ctx.phase === 'connect_rac') {
+      const rac = state.grid.find(c => c.roomId === 'royal_access_chamber')!
+      summary = `Royal Access at ${cellLabel(rac.x, rac.y)} → Atziri this run`
+      reasons.push('Complete Royal Access first, then fight Atziri in the same run.')
+    } else if (ctx.phase === 'get_key') {
+      summary = 'Completes the road and the link to the Architect'
+    } else {
+      summary = 'Completes the road to Atziri'
+    }
+    if (royalLink) {
+      ruleRefs.push('CONN-8a')
+      risks.push('Check the link to Royal Access in the game preview before placing this room.')
+    }
+    if (!royalLink) reasons.push('Check the connections in the console before placing this room.')
+    tags.push({ text: finishesRoute ? 'Finishes route' : 'Road complete', tone: 'good', title: summary })
   } else if (card.type === 'room') {
     keys = roadFirst
       ? [harm ? 0 : 1, onRoute ? 0 : 1, roadProgress, progress, loop ? 0 : 1, padding, central]
@@ -244,7 +271,7 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
     const t1 = room ? tierDef(room, room.startsAtTier) : undefined
     const monsterMod = t1?.effects.find((e) => TOUGHER_MONSTERS.test(e))
     if (monsterMod) risks.push(`Adds a temple-wide modifier that makes monsters tougher: “${monsterMod}”.`)
-    reasons.push('Rooms do not shorten a Boss Rush; placing this card is optional (CARD-1/7).')
+    reasons.push('This room is optional for the current route (CARD-1/7).')
     summary = onRoute ? 'On the road — avoid' : padding > 0 ? 'Padding beside the road' : 'Off the road'
     tags.push(
       onRoute
@@ -310,8 +337,9 @@ export function evalBossRush(state: TempleState, ctx: BossContext, card: Card, x
     ruleRefs,
     uncertain,
     beneficial,
+    finishesRoute,
     // Road progress first (the road to Atziri counts double while the Architect is alive, STRAT-BR-6); a
     // Royal Access Chamber that can be linked is always worth placing; padding last.
-    handValue: card.type === 'path' ? 2 * roadProgress + progress : card.type === 'restricted' ? (card.roomId === 'royal_access_chamber' && plan ? 1 : 0.05) : beneficial ? 0.1 : 0,
+    handValue: card.type === 'path' ? 2 * roadProgress + progress : card.type === 'restricted' ? (card.roomId === 'royal_access_chamber' && plan ? 1 : 0.05) : finishesRoute ? 0.9 : beneficial ? 0.1 : 0,
   }
 }

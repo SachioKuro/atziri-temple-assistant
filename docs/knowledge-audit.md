@@ -115,7 +115,8 @@
 | CONN-5 | Generator соединяется с комнатами только через Thaumaturge и Sacrificial Chamber (свои апгрейдеры) | S3 | B |
 | CONN-6 | **Legion Barracks никогда не соединяется с Commander** (связь рвётся при конверсии) | S3, S10 | B |
 | CONN-7 | Второй апгрейдер того же типа сверх капа (напр. 2-й Armoury к одному Garrison) **не соединяется** | S10 | C |
-| CONN-8 | Restricted rooms / Treasure Vault не имеют взаимодействий → соединяются только через Path | S1 (нет связей), S10 | B |
+| CONN-8 | Для соединения с обычными комнатами прочим Restricted rooms и Treasure Vault нужен Path | S1 (нет связей), S10 | B |
+| CONN-8a | К Royal Access Chamber может вести обычная комната, кроме Generator и Treasure Vault. Перед тратой Uromoti проверьте связь в игре. | [Опыт игроков](https://www.reddit.com/r/PathOfExile2/comments/1u3wbgs/) | C |
 | CONN-9 | Комната «активна», только если связана с Foyer цепочкой соединений | S2, S3 (игра помечает unreachable) | B |
 | CONN-10 | Комнаты проходимы: маршрут Foyer → Atziri может идти через комнату (двери закрыты, пока комната не пройдена) | S3 | B |
 

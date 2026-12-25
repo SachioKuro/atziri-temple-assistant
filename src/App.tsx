@@ -6,7 +6,7 @@ import { parseCard } from './domain/cards'
 import { GRID_SIZE } from './domain/coords'
 import { deriveTemple } from './engine/derive'
 import { legalCells, placementContext } from './placement/legality'
-import { recommendCard, recommendHand, recommendMedallions } from './optimizer/recommend'
+import { medallionFinishes, recommendCard, recommendHand, recommendMedallions } from './optimizer/recommend'
 import { medallionCard } from './domain/medallions'
 import { MedallionsPanel } from './components/MedallionsPanel'
 import { MedallionPicker } from './components/MedallionPicker'
@@ -55,7 +55,8 @@ export default function App() {
   // Whole-hand plan; only valid for the exact temple it was computed on.
   const [handPlan, setHandPlan] = useState<{ temple: TempleState; plan: HandPlan } | null>(null)
   const [planBusy, setPlanBusy] = useState(false)
-  const activePlan = handPlan && handPlan.temple === temple && ui.mode === 'plan' ? handPlan.plan : null
+  const activePlan = handPlan && handPlan.temple === temple && ui.mode === 'plan' &&
+    ui.selectedMedallion === null && ui.selectedCard === null ? handPlan.plan : null
   const [planHover, setPlanHover] = useState<Point | null>(null)
   const roles = useMemo(() => (activePlan ? planRoles(temple.cards, activePlan.steps) : undefined), [activePlan, temple.cards])
   const openShot = useCallback(() => setShotImport({ blob: null, mode: 'temple' }), [])
@@ -64,17 +65,17 @@ export default function App() {
     dispatch({ type: 'ui/selectCard', index: null })
     // Let "Planning…" paint: the search simulates every card order (about a second for six cards).
     window.setTimeout(() => {
-      const plan = planHand(temple)
+      const plan = planHand(temple, ui.selectedMedallion)
       setPlanBusy(false)
       if (plan) setHandPlan({ temple, plan })
       else dispatch({ type: 'ui/message', message: { kind: 'warn', text: 'No cards in hand to plan.' } })
     }, 30)
-  }, [temple])
+  }, [temple, ui.selectedMedallion])
   const readCardsFromScreenshot = useCallback(() => setShotImport({ blob: null, mode: 'cards' }), [])
   const readMedallionsFromScreenshot = useCallback(() => setShotImport({ blob: null, mode: 'medallions' }), [])
   const placePlan = useCallback(() => {
     if (!activePlan) return
-    if (activePlan.steps.length > 0) dispatch({ type: 'card/placeMany', steps: activePlan.steps.map(({ code, x, y }) => ({ code, x, y })) })
+    if (activePlan.steps.length > 0) dispatch({ type: 'card/placeMany', steps: activePlan.steps })
     setHandPlan(null)
     setPlanHover(null)
   }, [activePlan])
@@ -82,6 +83,9 @@ export default function App() {
     setHandPlan(null)
     setPlanHover(null)
   }, [])
+  useEffect(() => {
+    if (handPlan && !activePlan) cancelPlan()
+  }, [handPlan, activePlan, cancelPlan])
 
   // Pasting an image anywhere opens the screenshot import with it (the dialog handles pastes itself once open).
   useEffect(() => {
@@ -155,6 +159,9 @@ export default function App() {
   )
   const hand = useMemo(() => (planning ? recommendHand(temple) : []), [planning, temple])
   const medallionHints = useMemo(() => (planning ? recommendMedallions(temple) : undefined), [planning, temple])
+  const finishes = medallionFinishes(medallionHints, hand)
+  const planWithMedallion = finishes.length > 0 || (!!boss && temple.cards.length === 1 && !!medallionHints?.size && !hand[0]?.finishesRoute)
+  const medallionPlan = activePlan?.steps.some(s => s.medallionKey)
 
   const candidates = rec ? [rec.best, ...rec.alternatives, ...rec.unverified].filter((c) => c !== null) : []
   const previewed = ui.preview ? (candidates.find((c) => c.x === ui.preview!.x && c.y === ui.preview!.y) ?? null) : null
@@ -231,6 +238,9 @@ export default function App() {
   const built = useMemo(() => temple.grid.some((c) => c.kind !== 'empty'), [temple])
 
   const mismatch = !versionChecked(temple.gameVersion)
+  const planPanel = activePlan && (
+    <HandPlanPanel plan={activePlan} diamond={diamond} onPlace={placePlan} onCancel={cancelPlan} onHover={setPlanHover} />
+  )
 
   return (
     <div className="app">
@@ -334,7 +344,16 @@ export default function App() {
               {temple.objective === 'farming' && temple.farmingTarget === 'smithy' && (
                 <SmithyProgress temple={temple} derived={derived} dispatch={dispatch} />
               )}
-              {progress && <BossProgress progress={progress} cards={temple.cards} dispatch={dispatch} />}
+              {progress && (
+                <BossProgress
+                  progress={progress}
+                  cards={temple.cards}
+                  dispatch={dispatch}
+                  finishes={activePlan ? [] : finishes}
+                  selectedMedallion={ui.selectedMedallion}
+                />
+              )}
+              {medallionPlan && planPanel}
               <RoomCards
                 cards={temple.cards}
                 selected={ui.selectedCard}
@@ -342,12 +361,13 @@ export default function App() {
                 hints={hand}
                 roles={roles}
                 onPlanAll={planAll}
+                planWithMedallion={planWithMedallion}
                 planBusy={planBusy}
                 onFromScreenshot={readCardsFromScreenshot}
-                onNextRun={built ? openShot : undefined}
+                onNextRun={built && !finishes.length ? openShot : undefined}
                 dispatch={dispatch}
               />
-              {activePlan && <HandPlanPanel plan={activePlan} diamond={diamond} onPlace={placePlan} onCancel={cancelPlan} onHover={setPlanHover} />}
+              {!medallionPlan && planPanel}
               <MedallionsPanel
                 medallions={temple.medallions}
                 selected={ui.selectedMedallion}
@@ -357,6 +377,7 @@ export default function App() {
               />
               <RecommendationPanel
                 temple={temple}
+                medallionFinish={finishes.length > 0 || medallionPlan}
                 derived={derived}
                 recommendation={rec}
                 shown={shown}

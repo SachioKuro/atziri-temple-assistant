@@ -71,6 +71,14 @@ export function linkBetween(state: TempleState, a: Cell, b: Cell, dir: Dir): Omi
   const ra = getRoom(a.roomId)
   const rb = getRoom(b.roomId)
   if (!ra || !rb) return null
+  // Royal Access is a special destination. The room still needs its own legal
+  // placement anchor (PLACE-3). The chamber itself never supplies one.
+  if (a.roomId === 'royal_access_chamber' || b.roomId === 'royal_access_chamber') {
+    const other = a.roomId === 'royal_access_chamber' ? b : a
+    if (other.kind === 'room' && !isGenerator(other) && other.roomId !== 'treasure_vault') {
+      return { rule: 'CONN-8a', strict: true }
+    }
+  }
   if (ra.roomClass === 'restricted' || rb.roomClass === 'restricted' || ra.id === 'treasure_vault' || rb.id === 'treasure_vault') return null
   const pair = new Set([ra.id, rb.id])
   if (pair.has('legion_barracks') && pair.has('commander')) return null

@@ -37,6 +37,8 @@ export interface CandidateEval {
   uncertain: boolean
   /** Does this placement actually help the objective (false → "optional / can be skipped"). */
   beneficial: boolean
+  /** This placement finishes the current Boss Rush route, including the return link to the Foyer. */
+  finishesRoute?: boolean
   /** Comparable across different cards of the hand ("which card first?"). */
   handValue: number
 }
